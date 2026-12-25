@@ -52,6 +52,9 @@ export const Route = createFileRoute("/_app/s/$token")({
     ],
   }),
   loader: async ({ context: { queryClient }, params }) => {
-    await queryClient.ensureQueryData(sharedScheduleQuery(params.token));
+    await queryClient.query({
+      ...sharedScheduleQuery(params.token),
+      staleTime: "static",
+    });
   },
 });

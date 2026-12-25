@@ -323,10 +323,16 @@ export const Route = createFileRoute("/_app/courses/")({
   component: CoursesPage,
   head: () => ({ meta: [{ title: "Courses · Acadia One" }] }),
   loader: async ({ context: { queryClient }, deps }) => {
-    const { terms } = await queryClient.ensureQueryData(filterOptionsQuery());
+    const { terms } = await queryClient.query({
+      ...filterOptionsQuery(),
+      staleTime: "static",
+    });
     const term = deps.term ?? pickCurrentTerm(terms)?.code ?? "all";
 
-    await queryClient.ensureQueryData(coursesQuery(toSearchInput(deps, term)));
+    await queryClient.query({
+      ...coursesQuery(toSearchInput(deps, term)),
+      staleTime: "static",
+    });
   },
   loaderDeps: ({ search }: { search: CourseSearch }) => search,
   validateSearch: CourseSearchSchema,

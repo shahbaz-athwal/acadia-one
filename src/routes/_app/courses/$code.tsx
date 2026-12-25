@@ -187,6 +187,9 @@ export const Route = createFileRoute("/_app/courses/$code")({
     meta: [{ title: `${params.code.toUpperCase()} · Acadia One` }],
   }),
   loader: async ({ context: { queryClient }, params }) => {
-    await queryClient.ensureQueryData(courseQuery(params.code));
+    await queryClient.query({
+      ...courseQuery(params.code),
+      staleTime: "static",
+    });
   },
 });

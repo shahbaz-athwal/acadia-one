@@ -21,9 +21,9 @@ export const Route = createFileRoute("/_app")({
   component: AppLayout,
   loader: async ({ context: { queryClient } }) => {
     await Promise.all([
-      queryClient.ensureQueryData(accountQuery()),
-      queryClient.ensureQueryData(filterOptionsQuery()),
-      queryClient.ensureQueryData(schedulesQuery()),
+      queryClient.query({ ...accountQuery(), staleTime: "static" }),
+      queryClient.query({ ...filterOptionsQuery(), staleTime: "static" }),
+      queryClient.query({ ...schedulesQuery(), staleTime: "static" }),
     ]);
   },
 });

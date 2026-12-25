@@ -106,6 +106,9 @@ export const Route = createFileRoute("/_app/professors/$id")({
   component: ProfessorPage,
   head: () => ({ meta: [{ title: "Instructor · Acadia One" }] }),
   loader: async ({ context: { queryClient }, params }) => {
-    await queryClient.ensureQueryData(professorQuery(params.id));
+    await queryClient.query({
+      ...professorQuery(params.id),
+      staleTime: "static",
+    });
   },
 });

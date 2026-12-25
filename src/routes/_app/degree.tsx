@@ -278,7 +278,7 @@ export const Route = createFileRoute("/_app/degree")({
   component: DegreePage,
   head: () => ({ meta: [{ title: "My degree · Acadia One" }] }),
   loader: async ({ context: { queryClient } }) => {
-    await queryClient.ensureQueryData(degreeQuery());
+    await queryClient.query({ ...degreeQuery(), staleTime: "static" });
   },
   validateSearch: z.object({
     view: z.enum(["plan", "grades", "what-if"]).optional().catch(UNSET),
