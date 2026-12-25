@@ -63,6 +63,46 @@ export const LazySlot = ({
   </LoadErrorContext>
 );
 
+function LazyInner<Props extends object>({
+  getComponent,
+  partProps,
+}: {
+  readonly getComponent: () => ComponentType<Props>;
+  readonly partProps: Props;
+}) {
+  // Chosen once: changing it later would start the part over.
+  // oxlint-disable-next-line react/hook-use-state
+  const [PartComponent] = useState<ComponentType<Props>>(getComponent);
+
+  return <PartComponent {...partProps} />;
+}
+
+function LazyPartRoot<Props extends object>({
+  fallback,
+  getComponent,
+  partProps,
+}: {
+  readonly fallback?: Fallback;
+  readonly getComponent: () => ComponentType<Props>;
+  readonly partProps: Props;
+}) {
+  const onError = useContext(LoadErrorContext);
+  const [attempt, setAttempt] = useState(0);
+
+  return (
+    <PartBoundary
+      fallback={fallback}
+      key={attempt}
+      onError={onError}
+      onRetry={() => {
+        setAttempt((count) => count + 1);
+      }}
+    >
+      <LazyInner getComponent={getComponent} partProps={partProps} />
+    </PartBoundary>
+  );
+}
+
 /**
  * A component whose code is not part of the first load. The first load decides
  * how soon the buttons on a page work, and dialogs are not needed for that.
@@ -109,33 +149,15 @@ export function lazyPart<Props extends object>(
 
   // React shows a late part 0.3 s after its placeholder at the earliest, so
   // one that has already loaded must not count as late.
-  const Inner = (props: Props) => {
-    // Chosen once: changing it later would start the part over.
-    // oxlint-disable-next-line react/hook-use-state
-    const [PartComponent] = useState<ComponentType<Props>>(
-      () => loaded ?? getLate()
-    );
+  const getComponent = () => loaded ?? getLate();
 
-    return <PartComponent {...props} />;
-  };
-
-  const Part = (props: Props) => {
-    const onError = useContext(LoadErrorContext);
-    const [attempt, setAttempt] = useState(0);
-
-    return (
-      <PartBoundary
-        fallback={options?.fallback}
-        key={attempt}
-        onError={onError}
-        onRetry={() => {
-          setAttempt((count) => count + 1);
-        }}
-      >
-        <Inner {...props} />
-      </PartBoundary>
-    );
-  };
+  const Part = (props: Props) => (
+    <LazyPartRoot
+      fallback={options?.fallback}
+      getComponent={getComponent}
+      partProps={props}
+    />
+  );
 
   return {
     Part,
