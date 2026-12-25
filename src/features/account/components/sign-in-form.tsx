@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -30,6 +32,57 @@ const REASON_TEXT: Record<SignInReason, { title: string; body: string }> = {
   },
 };
 
+const KEYBOARD_MIN_INSET_PX = 60;
+
+/**
+ * Measures software-keyboard overlap on mobile browsers where `visualViewport`
+ * shrinks independently of `fixed inset-0` (e.g. iOS Safari), so the bottom-
+ * anchored sign-in sheet stays visible above the keyboard.
+ */
+function useKeyboardInset(isOpen: boolean): number {
+  const [inset, setInset] = useState(0);
+
+  useEffect(() => {
+    const viewport = isOpen ? window.visualViewport : null;
+
+    if (viewport === null) {
+      return () => {
+        // Nothing attached while closed or without visualViewport.
+      };
+    }
+
+    const update = () => {
+      if (viewport.scale !== 1) {
+        setInset(0);
+
+        return;
+      }
+
+      const overlap = Math.max(
+        0,
+        Math.round(window.innerHeight - viewport.height - viewport.offsetTop)
+      );
+
+      setInset(overlap > KEYBOARD_MIN_INSET_PX ? overlap : 0);
+    };
+
+    const frameId = window.requestAnimationFrame(update);
+
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [isOpen]);
+
+  return isOpen ? inset : 0;
+}
+
 /** What the dialog looks like. `SignInProvider` holds everything typed in it. */
 export const SignInForm = ({
   isOpen,
@@ -57,80 +110,94 @@ export const SignInForm = ({
   reason: SignInReason;
   remember: boolean;
   username: string;
-}) => (
-  <Dialog onOpenChange={onOpenChange} open={isOpen}>
-    <DialogContent className="sm:max-w-sm">
-      <form
-        className="contents"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
+}) => {
+  const keyboardInset = useKeyboardInset(isOpen);
+
+  return (
+    <Dialog onOpenChange={onOpenChange} open={isOpen}>
+      <DialogContent
+        className="sm:max-w-sm"
+        style={
+          keyboardInset > 0
+            ? {
+                marginBottom: `${keyboardInset}px`,
+                maxHeight: `calc(100dvh - ${keyboardInset}px - 1rem)`,
+              }
+            : undefined
+        }
       >
-        <DialogHeader>
-          <DialogTitle>{REASON_TEXT[reason].title}</DialogTitle>
-          <DialogDescription>{REASON_TEXT[reason].body}</DialogDescription>
-        </DialogHeader>
-        <DialogPanel className="flex flex-col gap-4">
-          <Field>
-            <FieldLabel htmlFor="acadia-username">Acadia username</FieldLabel>
-            <Input
-              autoCapitalize="none"
-              autoComplete="username"
-              id="acadia-username"
-              onChange={(event) => {
-                onUsernameChange(event.target.value);
-              }}
-              required
-              value={username}
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="acadia-password">Password</FieldLabel>
-            <Input
-              autoComplete="current-password"
-              id="acadia-password"
-              onChange={(event) => {
-                onPasswordChange(event.target.value);
-              }}
-              required
-              type="password"
-              value={password}
-            />
-          </Field>
-          <div className="flex items-start gap-2">
-            <Checkbox
-              checked={remember}
-              className="mt-0.5"
-              id="remember-password"
-              onCheckedChange={(checked) => {
-                onRememberChange(checked);
-              }}
-            />
-            <div className="flex flex-col gap-0.5">
-              <Label htmlFor="remember-password">Remember password</Label>
-              <p className="text-muted-foreground text-xs">
-                {remember
-                  ? "Saved encrypted, and only this browser can unlock it. Signing out deletes it."
-                  : "Off: your password is used once and never saved."}
-              </p>
+        <form
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSubmit();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{REASON_TEXT[reason].title}</DialogTitle>
+            <DialogDescription>{REASON_TEXT[reason].body}</DialogDescription>
+          </DialogHeader>
+          <DialogPanel className="flex flex-col gap-4">
+            <Field>
+              <FieldLabel htmlFor="acadia-username">Acadia username</FieldLabel>
+              <Input
+                autoCapitalize="none"
+                autoComplete="username"
+                id="acadia-username"
+                onChange={(event) => {
+                  onUsernameChange(event.target.value);
+                }}
+                required
+                value={username}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="acadia-password">Password</FieldLabel>
+              <Input
+                autoComplete="current-password"
+                id="acadia-password"
+                onChange={(event) => {
+                  onPasswordChange(event.target.value);
+                }}
+                required
+                type="password"
+                value={password}
+              />
+            </Field>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                checked={remember}
+                className="mt-0.5"
+                id="remember-password"
+                onCheckedChange={(checked) => {
+                  onRememberChange(checked);
+                }}
+              />
+              <div className="flex flex-col gap-0.5">
+                <Label htmlFor="remember-password">Remember password</Label>
+                <p className="text-muted-foreground text-xs">
+                  {remember
+                    ? "Saved encrypted, and only this browser can unlock it. Signing out deletes it."
+                    : "Off: your password is used once and never saved."}
+                </p>
+              </div>
             </div>
-          </div>
-          {problem === null ? null : (
-            <p className="text-destructive-foreground text-sm" role="alert">
-              {problem}
-            </p>
-          )}
-        </DialogPanel>
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>
-            Cancel
-          </DialogClose>
-          <Button disabled={isPending} type="submit">
-            {isPending ? "Signing in…" : "Sign in"}
-          </Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  </Dialog>
-);
+            {problem === null ? null : (
+              <p className="text-destructive-foreground text-sm" role="alert">
+                {problem}
+              </p>
+            )}
+          </DialogPanel>
+          <DialogFooter className="max-sm:pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
+            <DialogClose render={<Button variant="outline" />}>
+              Cancel
+            </DialogClose>
+            <Button disabled={isPending} type="submit">
+              {isPending ? "Signing in…" : "Sign in"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};

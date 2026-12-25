@@ -122,11 +122,11 @@ const CourseDetailSkeleton = () => (
             className="flex items-center justify-between gap-4 py-3"
             key={row}
           >
-            <div className="flex flex-1 flex-col gap-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3.5 w-56" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-full max-w-40" />
+              <Skeleton className="h-3.5 w-full max-w-56" />
             </div>
-            <Skeleton className="h-8 w-20" />
+            <Skeleton className="h-8 w-20 shrink-0" />
           </div>
         ))}
       </div>
@@ -162,7 +162,7 @@ const CourseDetailBody = ({ data }: { readonly data: FoundCourse }) => {
           {course.title}
         </h1>
         {course.rating.quality === null ? null : (
-          <div className="mt-2 flex items-center gap-3">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
             <RatingBadge rating={course.rating} />
             {course.rating.difficulty === null ? null : (
               <span className="text-muted-foreground text-sm">
@@ -189,7 +189,7 @@ const CourseDetailBody = ({ data }: { readonly data: FoundCourse }) => {
         requisites={course.requisites}
       />
 
-      <section>
+      <section data-course-sections="">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
           Sections
           {live.data?.isLive === true ? (

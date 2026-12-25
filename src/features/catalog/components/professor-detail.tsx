@@ -38,8 +38,8 @@ const ProfessorDetailSkeleton = () => (
     className="flex flex-col gap-10"
   >
     <div className="flex flex-col gap-3">
-      <Skeleton className="h-4 w-40" />
-      <Skeleton className="h-8 w-56" />
+      <Skeleton className="h-4 w-40 max-w-full" />
+      <Skeleton className="h-8 w-56 max-w-full" />
       <div className="flex flex-wrap gap-4">
         <Skeleton className="h-4 w-28" />
         <Skeleton className="h-4 w-32" />
@@ -55,11 +55,11 @@ const ProfessorDetailSkeleton = () => (
             className="flex items-center justify-between gap-4 py-3"
             key={row}
           >
-            <div className="flex flex-1 flex-col gap-2">
-              <Skeleton className="h-4 w-48" />
-              <Skeleton className="h-3.5 w-60" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-full max-w-48" />
+              <Skeleton className="h-3.5 w-full max-w-60" />
             </div>
-            <Skeleton className="h-8 w-20" />
+            <Skeleton className="h-8 w-20 shrink-0" />
           </div>
         ))}
       </div>
@@ -147,7 +147,7 @@ export const ProfessorDetail = ({
         <p className="text-muted-foreground">
           {data.departments.join(", ") || "Instructor"}
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight wrap-break-word">
           {data.name}
         </h1>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

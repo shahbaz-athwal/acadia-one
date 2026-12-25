@@ -82,6 +82,7 @@ export const WatchButton = ({ section }: { section: SectionView }) => {
               isWatching ? `Stop watching ${label}` : `Watch ${label} for seats`
             }
             aria-pressed={isWatching}
+            className="in-data-[slot=detail-drawer-mobile]:size-11"
             disabled={toggle.isPending}
             onClick={() => {
               toggle.mutate();

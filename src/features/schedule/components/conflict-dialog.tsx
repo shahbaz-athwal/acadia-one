@@ -38,7 +38,7 @@ export const ConflictDialog = ({
             {conflicts.map(describeConflict).join(" ")}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <AlertDialogFooter className="max-sm:pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
           <AlertDialogClose render={<Button variant="ghost" />}>
             Cancel
           </AlertDialogClose>

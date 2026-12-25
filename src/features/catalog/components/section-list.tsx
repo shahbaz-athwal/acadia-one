@@ -85,7 +85,7 @@ const SectionRow = ({
   }
 
   return (
-    <li className="flex items-center gap-3 py-2.5">
+    <li className="flex items-center gap-3 py-2.5 in-data-[slot=detail-drawer-mobile]:max-sm:flex-col in-data-[slot=detail-drawer-mobile]:max-sm:items-stretch in-data-[slot=detail-drawer-mobile]:max-sm:gap-2.5">
       <div className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 text-sm sm:grid-cols-[7rem_1fr_1fr_9rem]">
         <span className="font-medium">{section.sectionCode}</span>
         <span className="flex flex-col">
@@ -125,7 +125,7 @@ const SectionRow = ({
         </span>
         {isPast ? null : <SeatCount section={section} />}
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-1 sm:w-31">
+      <div className="flex shrink-0 items-center justify-end gap-1 in-data-[slot=detail-drawer-mobile]:gap-2 sm:w-31">
         {!isPast && isFull(section) ? (
           <LatePart>
             <WatchButton section={section} />
@@ -136,7 +136,10 @@ const SectionRow = ({
             aria-label={
               isAdded ? `Remove ${label} from schedule` : `Add ${label}`
             }
-            className={cn("w-22", isAdded && "text-success-foreground")}
+            className={cn(
+              "w-22 in-data-[slot=detail-drawer-mobile]:max-sm:flex-1",
+              isAdded && "text-success-foreground"
+            )}
             disabled={pendingId === section.id}
             onClick={() => {
               if (isAdded && active) {
