@@ -42,7 +42,7 @@ export function Slider({
     >
       {children}
       <SliderPrimitive.Control
-        className="flex touch-none select-none data-disabled:pointer-events-none data-disabled:opacity-64 data-[orientation=horizontal]:w-full data-[orientation=horizontal]:min-w-44 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:flex-col"
+        className="flex cursor-pointer touch-none items-center select-none data-disabled:pointer-events-none data-disabled:opacity-64 data-[orientation=horizontal]:w-full data-[orientation=horizontal]:min-w-44 data-[orientation=horizontal]:py-2.5 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:flex-col data-[orientation=vertical]:px-2.5"
         data-slot="slider-control"
       >
         <SliderPrimitive.Track
@@ -50,12 +50,16 @@ export function Slider({
           data-slot="slider-track"
         >
           <SliderPrimitive.Indicator
-            className="bg-primary rounded-full select-none data-[orientation=horizontal]:ms-0.5 data-[orientation=vertical]:mb-0.5"
+            className={cn(
+              "bg-primary rounded-full select-none",
+              _values.length === 1 &&
+                "data-[orientation=horizontal]:ms-0.5 data-[orientation=vertical]:mb-0.5"
+            )}
             data-slot="slider-indicator"
           />
           {Array.from({ length: _values.length }, (_, index) => (
             <SliderPrimitive.Thumb
-              className="border-input has-focus-visible:ring-ring/24 dark:border-background dark:has-focus-visible:ring-ring/48 block size-5 shrink-0 rounded-full border bg-white shadow-xs/5 transition-[box-shadow,scale] outline-none select-none not-dark:bg-clip-padding before:absolute before:inset-0 before:rounded-full before:shadow-[0_1px_--theme(--color-black/4%)] has-focus-visible:ring-[3px] data-dragging:scale-120 sm:size-4 [:has(*:focus-visible),[data-dragging]]:shadow-none"
+              className="border-foreground/25 has-focus-visible:ring-ring/24 dark:border-background dark:has-focus-visible:ring-ring/48 block size-5 shrink-0 cursor-grab rounded-full border bg-white shadow-xs/5 transition-[box-shadow,scale] outline-none select-none not-dark:bg-clip-padding before:absolute before:inset-0 before:rounded-full before:shadow-[0_1px_--theme(--color-black/4%)] has-focus-visible:ring-[3px] data-dragging:scale-120 data-dragging:cursor-grabbing motion-reduce:transition-none sm:size-4 [:has(*:focus-visible),[data-dragging]]:shadow-none"
               data-slot="slider-thumb"
               getAriaLabel={getAriaLabel}
               getAriaValueText={getAriaValueText}

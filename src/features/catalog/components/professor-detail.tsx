@@ -130,7 +130,7 @@ export const ProfessorDetail = ({
         </EmptyHeader>
         <EmptyContent className="flex-row flex-wrap justify-center">
           {onDismiss ? (
-            <Button onClick={onDismiss}>Back</Button>
+            <Button onClick={onDismiss}>Close</Button>
           ) : (
             <Button render={<Link to="/courses" />}>Browse courses</Button>
           )}
@@ -142,7 +142,7 @@ export const ProfessorDetail = ({
   const terms = groupByTerm(options?.terms ?? [], data.sections);
 
   return (
-    <article className="flex flex-col gap-10">
+    <article className="@container flex flex-col gap-10">
       <header>
         <p className="text-muted-foreground">
           {data.departments.join(", ") || "Instructor"}
@@ -176,8 +176,10 @@ export const ProfessorDetail = ({
         </div>
       </header>
 
-      <section>
-        <h2 className="text-lg font-semibold">Teaching</h2>
+      <section className="scroll-mt-4" data-detail-sections>
+        <h2 className="text-lg font-semibold outline-none" tabIndex={-1}>
+          Teaching
+        </h2>
         {terms.length === 0 ? (
           <p className="text-muted-foreground mt-2 text-sm">
             Nothing in any term we know of.

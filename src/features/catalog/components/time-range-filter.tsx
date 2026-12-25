@@ -69,9 +69,10 @@ export const TimeRangeFilter = ({
     activeDrag === null
       ? formatTimeFilter(from, to)
       : formatSliderRange(activeDrag);
+  const isFiltered = from !== undefined || to !== undefined;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <h3 className="text-sm font-medium" id={labelId}>
           Between
@@ -80,10 +81,10 @@ export const TimeRangeFilter = ({
           {summary}
         </span>
       </div>
-      <div className="touch-none select-none" data-base-ui-swipe-ignore="">
+      <div className="touch-none px-1 select-none" data-base-ui-swipe-ignore="">
         <Slider
           aria-labelledby={labelId}
-          className="**:data-[slot=slider-control]:min-w-0 **:data-[slot=slider-control]:touch-none **:data-[slot=slider-control]:items-center **:data-[slot=slider-thumb]:touch-none **:data-[slot=slider-thumb]:after:absolute **:data-[slot=slider-thumb]:after:top-1/2 **:data-[slot=slider-thumb]:after:left-1/2 **:data-[slot=slider-thumb]:after:size-11 **:data-[slot=slider-thumb]:after:-translate-1/2 **:data-[slot=slider-thumb]:after:rounded-full **:data-[slot=slider-control]:max-md:min-h-11 **:data-[slot=slider-thumb]:max-md:size-6 **:data-[slot=slider-track]:max-md:h-1.5 **:data-[slot=slider-control]:md:py-2"
+          className="**:data-[slot=slider-control]:min-w-0 **:data-[slot=slider-thumb]:touch-none **:data-[slot=slider-control]:max-md:min-h-11 **:data-[slot=slider-control]:max-md:py-0 **:data-[slot=slider-thumb]:max-md:size-6 **:data-[slot=slider-thumb]:max-md:after:absolute **:data-[slot=slider-thumb]:max-md:after:top-1/2 **:data-[slot=slider-thumb]:max-md:after:left-1/2 **:data-[slot=slider-thumb]:max-md:after:size-11 **:data-[slot=slider-thumb]:max-md:after:-translate-1/2 **:data-[slot=slider-thumb]:max-md:after:rounded-full **:data-[slot=slider-track]:max-md:h-1.5"
           getAriaLabel={getHandleLabel}
           getAriaValueText={getHandleValueText}
           largeStep={TIME_SLIDER_LARGE_STEP}
@@ -114,6 +115,23 @@ export const TimeRangeFilter = ({
           step={TIME_SLIDER_STEP}
           value={value}
         />
+      </div>
+      <div className="text-muted-foreground flex items-center justify-between text-xs tabular-nums">
+        <span aria-hidden>{formatTime(TIME_SLIDER_MIN)}</span>
+        {isFiltered ? (
+          <button
+            aria-label="Reset time filter"
+            className="hover:text-foreground focus-visible:ring-ring rounded-xs underline underline-offset-2 outline-none focus-visible:ring-2 max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center max-md:px-2"
+            onClick={() => {
+              setDrag(null);
+              onChange({ from: undefined, to: undefined });
+            }}
+            type="button"
+          >
+            Reset
+          </button>
+        ) : null}
+        <span aria-hidden>{formatTime(TIME_SLIDER_MAX)}</span>
       </div>
     </div>
   );

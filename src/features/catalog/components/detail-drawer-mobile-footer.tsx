@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   ArrowDownIcon,
   CheckIcon,
@@ -7,28 +6,17 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { accountQuery } from "@/features/account/api/account";
-import {
-  courseQuery,
-  filterOptionsQuery,
-  liveSeatsQuery,
-} from "@/features/catalog/api/catalog";
+import { useCachedCourseAction } from "@/features/catalog/components/use-detail-drawer";
 import type { DetailTarget } from "@/features/catalog/detail-link";
-import { groupByTerm } from "@/features/catalog/term-groups";
 import type { SectionView } from "@/features/catalog/types";
-import { schedulesQuery } from "@/features/schedule/api/schedules";
 import { useSectionActions } from "@/features/schedule/components/add-section-provider";
-import {
-  getActiveSchedule,
-  useActiveSchedule,
-} from "@/features/schedule/components/use-active-schedule";
+import { useActiveSchedule } from "@/features/schedule/components/use-active-schedule";
 import {
   isFull,
   sectionLabel,
   sectionsOverlap,
 } from "@/features/schedule/rules";
 import { LatePart } from "@/lib/early-clicks";
-import { formatTerm } from "@/lib/format";
 import { lazyPart } from "@/lib/lazy-part";
 import { cn } from "@/lib/utils";
 
@@ -193,84 +181,36 @@ const MultiSectionFooter = ({
 /**
  * Sticky thumb-reachable action bar at the bottom of the phone drawer for
  * courses with open sections. Reads only from the existing query cache so it
- * never triggers extra requests, and sits below phone toasts (76px offset).
+ * never triggers extra requests, and sits below phone toasts (76 px offset).
  */
 export const DetailDrawerMobileFooter = ({
   onJumpToSections,
   target,
 }: {
   readonly onJumpToSections: () => void;
-  readonly target: DetailTarget;
+  readonly target: DetailTarget | null;
 }) => {
-  const courseCode = target.kind === "course" ? target.code : "";
-  const course = useQuery({
-    ...courseQuery(courseCode),
-    enabled: false,
-  });
-  const account = useQuery({
-    ...accountQuery(),
-    enabled: false,
-  });
-  const live = useQuery({
-    ...liveSeatsQuery(courseCode),
-    enabled: false,
-  });
-  const options = useQuery({
-    ...filterOptionsQuery(),
-    enabled: false,
-  });
-  const schedules = useQuery(schedulesQuery());
+  const courseCode = target?.kind === "course" ? target.code : "";
+  const action = useCachedCourseAction(courseCode);
 
-  if (target.kind !== "course" || course.data?.status !== "found") {
+  if (action.kind === "none") {
     return null;
   }
 
-  const sections =
-    account.data?.areSeatChecksOn === true && live.data?.isLive === true
-      ? live.data.sections
-      : course.data.course.sections;
-  const openGroups = groupByTerm(options.data?.terms ?? [], sections).filter(
-    (group) => !group.isPast
-  );
-  const openSections = openGroups.flatMap((group) => group.sections);
-
-  if (openSections.length === 0) {
-    return null;
-  }
-
-  if (openSections.length === 1) {
-    const [onlyGroup] = openGroups;
-    const [only] = openSections;
-
-    if (only === undefined || onlyGroup === undefined) {
-      return null;
-    }
-
+  if (action.kind === "single") {
     return (
       <SingleSectionFooter
-        section={only}
-        termLabel={formatTerm(onlyGroup.term.name)}
+        section={action.section}
+        termLabel={action.termLabel}
       />
     );
   }
 
-  const addedCodes = openGroups.flatMap((group) => {
-    const active = getActiveSchedule(
-      schedules.data?.schedules ?? [],
-      group.term.code
-    );
-    const ids = new Set(active?.entries.map(({ sectionId }) => sectionId));
-
-    return group.sections
-      .filter((section) => ids.has(section.id))
-      .map((section) => section.sectionCode);
-  });
-
   return (
     <MultiSectionFooter
-      addedCodes={addedCodes}
+      addedCodes={action.addedCodes}
       onJumpToSections={onJumpToSections}
-      totalOpen={openSections.length}
+      totalOpen={action.totalOpen}
     />
   );
 };

@@ -47,7 +47,7 @@ const Unlocks = ({
       <p className="text-muted-foreground mt-1 text-sm">
         Courses that ask for this one first.
       </p>
-      <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+      <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-sm @lg:grid-cols-2">
         {shown.map((next) => (
           <li key={next.code}>
             <DetailLink
@@ -153,7 +153,7 @@ const CourseDetailBody = ({ data }: { readonly data: FoundCourse }) => {
   const terms = groupByTerm(options?.terms ?? [], sections);
 
   return (
-    <article className="flex flex-col gap-10">
+    <article className="@container flex flex-col gap-10">
       <header>
         <p className="text-muted-foreground">
           {course.code} · {formatCredits(course.credits)}
@@ -189,8 +189,11 @@ const CourseDetailBody = ({ data }: { readonly data: FoundCourse }) => {
         requisites={course.requisites}
       />
 
-      <section data-course-sections="">
-        <h2 className="flex items-center gap-2 text-lg font-semibold">
+      <section className="scroll-mt-4" data-detail-sections="">
+        <h2
+          className="flex items-center gap-2 text-lg font-semibold outline-none"
+          tabIndex={-1}
+        >
           Sections
           {live.data?.isLive === true ? (
             <Badge size="sm" variant="success">
@@ -304,7 +307,7 @@ export const CourseDetail = ({
           </Button>
           {onDismiss ? (
             <Button onClick={onDismiss} variant="outline">
-              Back
+              Close
             </Button>
           ) : (
             <Button render={<Link to="/courses" />} variant="outline">

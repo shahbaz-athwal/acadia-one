@@ -1,54 +1,146 @@
-import { XIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
   SheetBackdrop,
-  SheetClose,
-  SheetPanel,
   SheetPortal,
   SheetPrimitive,
-  SheetTitle,
   SheetViewport,
 } from "@/components/ui/sheet";
+import { DetailDrawerDesktopHeader } from "@/features/catalog/components/detail-drawer-desktop-header";
+import {
+  scrollToDetailSections,
+  useDrawerScrollBehavior,
+} from "@/features/catalog/components/use-detail-drawer";
+import type { DetailDrawerPresentationProps } from "@/features/catalog/components/use-detail-drawer";
 
-export interface DetailDrawerPresentationProps {
-  readonly children: ReactNode;
-  readonly isOpen: boolean;
-  readonly onOpenChange: (isOpen: boolean) => void;
-  readonly title: string;
-}
+const SCROLLED_SHADOW_THRESHOLD = 8;
 
 /**
- * Desktop right-hand drawer for course and instructor details.
- * Kept at z-40 so toasts and confirmation dialogs (z-50) stack above it.
+ * Desktop right-hand drawer for course and instructor details (>= 768 px).
+ * Kept at z-40 so toasts, tooltips and dialogs (z-50) stack above it.
  */
 export const DetailDrawerDesktop = ({
+  announcement,
+  backLabel,
   children,
+  consumedScrollRequestIdRef,
+  currentScrollTopRef,
+  getFinalFocus,
   isOpen,
-  onOpenChange,
+  onBack,
+  onDismiss,
+  onScrollChange,
+  scrollRequest,
+  target,
   title,
-}: DetailDrawerPresentationProps) => (
-  <Sheet onOpenChange={onOpenChange} open={isOpen}>
-    <SheetPortal>
-      <SheetBackdrop className="z-40" />
-      <SheetViewport className="z-40" side="right">
-        <SheetPrimitive.Popup
-          className="bg-popover text-popover-foreground relative col-start-2 flex max-h-full min-h-0 w-[calc(100%-(--spacing(12)))] max-w-2xl min-w-0 flex-col border-s shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform outline-none not-dark:bg-clip-padding data-ending-style:translate-x-8 data-ending-style:opacity-0 data-starting-style:translate-x-8 data-starting-style:opacity-0"
-          data-slot="detail-drawer-desktop"
-        >
-          <SheetTitle className="sr-only">{title}</SheetTitle>
-          <SheetClose
-            aria-label="Close"
-            className="absolute end-3 top-3 z-10"
-            render={<Button size="icon" variant="ghost" />}
+}: DetailDrawerPresentationProps) => {
+  const popupRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const onScrollChangeRef = useRef(onScrollChange);
+  const [isViewportMounted, setIsViewportMounted] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  const setViewportRef = (node: HTMLDivElement | null) => {
+    viewportRef.current = node;
+    setIsViewportMounted(node !== null);
+  };
+
+  useEffect(() => {
+    onScrollChangeRef.current = onScrollChange;
+  }, [onScrollChange]);
+
+  useDrawerScrollBehavior({
+    consumedScrollRequestIdRef,
+    contentRef,
+    currentScrollTopRef,
+    isContainerMounted: isViewportMounted,
+    isOpen,
+    onScrolledChange: setIsScrolled,
+    popupRef,
+    scrollContainerRef: viewportRef,
+    scrollRequest,
+    scrollThreshold: SCROLLED_SHADOW_THRESHOLD,
+  });
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+
+    if (!isOpen || !isViewportMounted || viewport === null) {
+      return () => {
+        // No scroll listener while closed or before portal mounts.
+      };
+    }
+
+    const handleScroll = () => {
+      const top = viewport.scrollTop;
+
+      onScrollChangeRef.current(top);
+      setIsScrolled(top > SCROLLED_SHADOW_THRESHOLD);
+    };
+
+    viewport.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => {
+      viewport.removeEventListener("scroll", handleScroll);
+    };
+  }, [isOpen, isViewportMounted]);
+
+  return (
+    <Sheet
+      onOpenChange={(next) => {
+        if (!next) {
+          onDismiss();
+        }
+      }}
+      open={isOpen}
+    >
+      <SheetPortal>
+        <SheetBackdrop className="z-40 transition-opacity duration-200 ease-out motion-reduce:transition-none" />
+        <SheetViewport className="z-40" side="right">
+          <SheetPrimitive.Popup
+            className="bg-popover text-popover-foreground relative col-start-2 flex max-h-full min-h-0 w-[min(calc(100vw-5rem),42rem)] min-w-0 flex-col border-s shadow-lg/5 transition-[opacity,translate] duration-200 ease-out will-change-transform outline-none not-dark:bg-clip-padding data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:translate-x-6 motion-safe:data-starting-style:translate-x-6 motion-reduce:transition-none"
+            data-slot="detail-drawer-desktop"
+            finalFocus={getFinalFocus}
+            ref={popupRef}
           >
-            <XIcon />
-          </SheetClose>
-          <SheetPanel className="p-6 pt-12">{children}</SheetPanel>
-        </SheetPrimitive.Popup>
-      </SheetViewport>
-    </SheetPortal>
-  </Sheet>
-);
+            <output
+              aria-atomic="true"
+              aria-live="polite"
+              className="sr-only"
+              data-slot="detail-drawer-announcement"
+            >
+              {announcement}
+            </output>
+            <DetailDrawerDesktopHeader
+              backLabel={backLabel}
+              isScrolled={isScrolled}
+              onBack={onBack}
+              onJumpToSections={() => {
+                scrollToDetailSections(popupRef.current);
+              }}
+              target={target}
+              title={title}
+            />
+            <ScrollArea
+              className="min-h-0 flex-1 [&_[data-slot=scroll-area-content]]:flex [&_[data-slot=scroll-area-content]]:min-h-full [&_[data-slot=scroll-area-content]]:flex-col"
+              overscrollContain
+              scrollFade
+              viewportRef={setViewportRef}
+            >
+              <div
+                className="@container flex min-h-full flex-1 flex-col p-6"
+                data-slot="detail-drawer-desktop-body"
+                ref={contentRef}
+              >
+                {children}
+              </div>
+            </ScrollArea>
+          </SheetPrimitive.Popup>
+        </SheetViewport>
+      </SheetPortal>
+    </Sheet>
+  );
+};

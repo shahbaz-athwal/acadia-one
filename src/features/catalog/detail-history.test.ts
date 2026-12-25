@@ -2,22 +2,28 @@ import { describe, expect, test } from "bun:test";
 
 import {
   decideCloseWatcherAction,
+  getCurrentDetailEntry,
   getDrawerDismissAction,
   getPreviousDetailEntry,
   INITIAL_DETAIL_HISTORY,
   INITIAL_TITLE_ANNOUNCEMENT,
   nextTitleAnnouncement,
   saveDetailScroll,
+  shortDetailLabel,
   transitionDetailHistory,
   updateDetailEntryTitle,
 } from "./detail-history";
 
+const COMP_1123 = { code: "COMP-1123", kind: "course" } as const;
+const PROF_QUINN = { id: "0040908", kind: "professor" } as const;
+
 describe("in-drawer navigation history", () => {
-  test("tracks course -> instructor -> back with saved scroll position", () => {
+  test("tracks course -> instructor -> back -> forward with saved scroll positions", () => {
     // Start closed on /courses at history index 0.
     const onCourses = transitionDetailHistory(INITIAL_DETAIL_HISTORY, {
       index: 0,
       key: "k0",
+      label: "",
       pathname: "/courses",
       targetKey: null,
       title: "",
@@ -27,6 +33,7 @@ describe("in-drawer navigation history", () => {
     const openedCourse = transitionDetailHistory(onCourses.nextState, {
       index: 1,
       key: "k1",
+      label: "COMP-1123",
       pathname: "/courses",
       targetKey: "course:COMP-1123",
       title: "COMP-1123 Computer Programming 2",
@@ -45,6 +52,7 @@ describe("in-drawer navigation history", () => {
     const openedInstructor = transitionDetailHistory(scrolledCourse, {
       index: 2,
       key: "k2",
+      label: "Darcy Benoit",
       pathname: "/courses",
       targetKey: "professor:prof-1",
       title: "Darcy Benoit",
@@ -52,18 +60,24 @@ describe("in-drawer navigation history", () => {
 
     expect(openedInstructor.didChangeContent).toBe(true);
     expect(openedInstructor.scrollAction).toEqual({ kind: "reset" });
-    expect(getPreviousDetailEntry(openedInstructor.nextState)?.title).toBe(
-      "COMP-1123 Computer Programming 2"
+    expect(getPreviousDetailEntry(openedInstructor.nextState)?.label).toBe(
+      "COMP-1123"
     );
     expect(getDrawerDismissAction(openedInstructor.nextState)).toEqual({
       delta: -2,
       kind: "go",
     });
 
-    // Going back returns to the course and restores its scroll offset.
-    const backToCourse = transitionDetailHistory(openedInstructor.nextState, {
+    // Scroll instructor, then go back to the course -> restores 420px.
+    const scrolledInstructor = saveDetailScroll(
+      openedInstructor.nextState,
+      "k2",
+      260
+    );
+    const backToCourse = transitionDetailHistory(scrolledInstructor, {
       index: 1,
       key: "k1",
+      label: "COMP-1123",
       pathname: "/courses",
       targetKey: "course:COMP-1123",
       title: "COMP-1123 Computer Programming 2",
@@ -75,12 +89,35 @@ describe("in-drawer navigation history", () => {
       scrollTop: 420,
     });
     expect(getPreviousDetailEntry(backToCourse.nextState)).toBeNull();
+
+    // Browser Forward returns to the instructor at 260px.
+    const forwardToInstructor = transitionDetailHistory(
+      backToCourse.nextState,
+      {
+        index: 2,
+        key: "k2",
+        label: "Darcy Benoit",
+        pathname: "/courses",
+        targetKey: "professor:prof-1",
+        title: "Darcy Benoit",
+      }
+    );
+
+    expect(forwardToInstructor.didChangeContent).toBe(true);
+    expect(forwardToInstructor.scrollAction).toEqual({
+      kind: "restore",
+      scrollTop: 260,
+    });
+    expect(getPreviousDetailEntry(forwardToInstructor.nextState)?.label).toBe(
+      "COMP-1123"
+    );
   });
 
-  test("starts a new branch at the top after going back and picking another item", () => {
+  test("distinguishes a circular forward link from going back", () => {
     let state = transitionDetailHistory(INITIAL_DETAIL_HISTORY, {
       index: 0,
       key: "k0",
+      label: "",
       pathname: "/courses",
       targetKey: null,
       title: "",
@@ -89,6 +126,85 @@ describe("in-drawer navigation history", () => {
     state = transitionDetailHistory(state, {
       index: 1,
       key: "k1",
+      label: "COMP-1123",
+      pathname: "/courses",
+      targetKey: "course:COMP-1123",
+      title: "COMP-1123",
+    }).nextState;
+    state = saveDetailScroll(state, "k1", 520);
+
+    state = transitionDetailHistory(state, {
+      index: 2,
+      key: "k2",
+      label: "COMP-2103",
+      pathname: "/courses",
+      targetKey: "course:COMP-2103",
+      title: "COMP-2103",
+    }).nextState;
+    state = saveDetailScroll(state, "k2", 180);
+
+    // Clicking COMP-1123 again from COMP-2103 pushes forward at index 3, starting at top.
+    const circularForward = transitionDetailHistory(state, {
+      index: 3,
+      key: "k3",
+      label: "COMP-1123",
+      pathname: "/courses",
+      targetKey: "course:COMP-1123",
+      title: "COMP-1123",
+    });
+
+    expect(circularForward.didChangeContent).toBe(true);
+    expect(circularForward.scrollAction).toEqual({ kind: "reset" });
+    expect(getPreviousDetailEntry(circularForward.nextState)?.label).toBe(
+      "COMP-2103"
+    );
+    expect(getDrawerDismissAction(circularForward.nextState)).toEqual({
+      delta: -3,
+      kind: "go",
+    });
+
+    // Going back from the circular entry returns to COMP-2103 at 180px.
+    const back = transitionDetailHistory(circularForward.nextState, {
+      index: 2,
+      key: "k2",
+      label: "COMP-2103",
+      pathname: "/courses",
+      targetKey: "course:COMP-2103",
+      title: "COMP-2103",
+    });
+
+    expect(back.didChangeContent).toBe(true);
+    expect(back.scrollAction).toEqual({ kind: "restore", scrollTop: 180 });
+    expect(getPreviousDetailEntry(back.nextState)?.label).toBe("COMP-1123");
+
+    // Going back again returns to the first COMP-1123 at 520px.
+    const backAgain = transitionDetailHistory(back.nextState, {
+      index: 1,
+      key: "k1",
+      label: "COMP-1123",
+      pathname: "/courses",
+      targetKey: "course:COMP-1123",
+      title: "COMP-1123",
+    });
+
+    expect(backAgain.scrollAction).toEqual({ kind: "restore", scrollTop: 520 });
+    expect(getPreviousDetailEntry(backAgain.nextState)).toBeNull();
+  });
+
+  test("starts a new branch at the top after going back and picking another item", () => {
+    let state = transitionDetailHistory(INITIAL_DETAIL_HISTORY, {
+      index: 0,
+      key: "k0",
+      label: "",
+      pathname: "/courses",
+      targetKey: null,
+      title: "",
+    }).nextState;
+
+    state = transitionDetailHistory(state, {
+      index: 1,
+      key: "k1",
+      label: "COMP-1123",
       pathname: "/courses",
       targetKey: "course:COMP-1123",
       title: "COMP-1123",
@@ -97,6 +213,7 @@ describe("in-drawer navigation history", () => {
     state = transitionDetailHistory(state, {
       index: 2,
       key: "k2",
+      label: "Prof A",
       pathname: "/courses",
       targetKey: "professor:prof-1",
       title: "Prof A",
@@ -107,6 +224,7 @@ describe("in-drawer navigation history", () => {
     state = transitionDetailHistory(state, {
       index: 1,
       key: "k1",
+      label: "COMP-1123",
       pathname: "/courses",
       targetKey: "course:COMP-1123",
       title: "COMP-1123",
@@ -115,6 +233,7 @@ describe("in-drawer navigation history", () => {
     const newBranch = transitionDetailHistory(state, {
       index: 2,
       key: "k2-new",
+      label: "Prof B",
       pathname: "/courses",
       targetKey: "professor:prof-2",
       title: "Prof B",
@@ -125,10 +244,38 @@ describe("in-drawer navigation history", () => {
     expect(newBranch.nextState.entries[1]?.targetKey).toBe("professor:prof-2");
   });
 
+  test("replaces in place at the same history index without adding a Back entry", () => {
+    const opened = transitionDetailHistory(INITIAL_DETAIL_HISTORY, {
+      index: 5,
+      key: "k5",
+      label: "COMP-1123",
+      pathname: "/courses",
+      targetKey: "course:COMP-1123",
+      title: "COMP-1123",
+    });
+
+    const replaced = transitionDetailHistory(opened.nextState, {
+      index: 5,
+      key: "k5-replaced",
+      label: "COMP-2103",
+      pathname: "/courses",
+      targetKey: "course:COMP-2103",
+      title: "COMP-2103",
+    });
+
+    expect(replaced.didChangeContent).toBe(true);
+    expect(replaced.scrollAction).toEqual({ kind: "reset" });
+    expect(getPreviousDetailEntry(replaced.nextState)).toBeNull();
+    expect(getCurrentDetailEntry(replaced.nextState)?.targetKey).toBe(
+      "course:COMP-2103"
+    );
+  });
+
   test("never uses history.go to close a drawer opened from a direct link", () => {
     const direct = transitionDetailHistory(INITIAL_DETAIL_HISTORY, {
       index: 0,
       key: "k0",
+      label: "COMP-1123",
       pathname: "/courses",
       targetKey: "course:COMP-1123",
       title: "COMP-1123",
@@ -143,6 +290,7 @@ describe("in-drawer navigation history", () => {
     const deeper = transitionDetailHistory(direct.nextState, {
       index: 1,
       key: "k1",
+      label: "Darcy Benoit",
       pathname: "/courses",
       targetKey: "professor:prof-1",
       title: "Darcy Benoit",
@@ -156,31 +304,43 @@ describe("in-drawer navigation history", () => {
     });
   });
 
-  test("keeps updated resolved titles on previous entries for the Back button", () => {
+  test("keeps updated resolved titles and labels on previous entries for the Back button", () => {
     let state = transitionDetailHistory(INITIAL_DETAIL_HISTORY, {
       index: 1,
       key: "k1",
+      label: "Instructor",
       pathname: "/courses",
-      targetKey: "course:COMP-1123",
-      title: "COMP-1123",
+      targetKey: "professor:0040908",
+      title: "Instructor",
     }).nextState;
 
     state = updateDetailEntryTitle(
       state,
       "k1",
-      "COMP-1123 Computer Programming 2"
+      "Danielle Quinn",
+      "Danielle Quinn"
     );
     state = transitionDetailHistory(state, {
       index: 2,
       key: "k2",
+      label: "COMP-1123",
       pathname: "/courses",
-      targetKey: "professor:prof-1",
-      title: "Instructor",
+      targetKey: "course:COMP-1123",
+      title: "COMP-1123 Computer Programming 2",
     }).nextState;
 
-    expect(getPreviousDetailEntry(state)?.title).toBe(
-      "COMP-1123 Computer Programming 2"
+    expect(getPreviousDetailEntry(state)?.label).toBe("Danielle Quinn");
+    expect(getPreviousDetailEntry(state)?.title).toBe("Danielle Quinn");
+  });
+
+  test("builds crisp short labels for Back buttons", () => {
+    expect(
+      shortDetailLabel(COMP_1123, "COMP-1123 Computer Programming 2")
+    ).toBe("COMP-1123");
+    expect(shortDetailLabel(PROF_QUINN, "Danielle Quinn")).toBe(
+      "Danielle Quinn"
     );
+    expect(shortDetailLabel(PROF_QUINN, "")).toBe("Instructor");
   });
 });
 
@@ -203,7 +363,6 @@ describe("Android CloseWatcher back handling", () => {
 
 describe("screen-reader title announcements", () => {
   test("skips duplicate announcement on initial open, announces swaps once resolved", () => {
-    // Initial open with already-resolved title: aria-labelledby announces it.
     const initial = nextTitleAnnouncement(INITIAL_TITLE_ANNOUNCEMENT, {
       isOpen: true,
       isTitleReady: true,
@@ -213,7 +372,6 @@ describe("screen-reader title announcements", () => {
 
     expect(initial.announcement).toBe("");
 
-    // Navigate to an uncached instructor: placeholder is not announced.
     const loadingInstructor = nextTitleAnnouncement(initial, {
       isOpen: true,
       isTitleReady: false,
@@ -223,7 +381,6 @@ describe("screen-reader title announcements", () => {
 
     expect(loadingInstructor.announcement).toBe("");
 
-    // Query resolves: instructor name is announced.
     const resolvedInstructor = nextTitleAnnouncement(loadingInstructor, {
       isOpen: true,
       isTitleReady: true,
@@ -233,7 +390,6 @@ describe("screen-reader title announcements", () => {
 
     expect(resolvedInstructor.announcement).toBe("Darcy Benoit");
 
-    // Going back to the cached course announces it immediately.
     const backToCourse = nextTitleAnnouncement(resolvedInstructor, {
       isOpen: true,
       isTitleReady: true,
@@ -243,7 +399,6 @@ describe("screen-reader title announcements", () => {
 
     expect(backToCourse.announcement).toBe("COMP-1123 Computer Programming 2");
 
-    // Closing resets the live region.
     const closed = nextTitleAnnouncement(backToCourse, {
       isOpen: false,
       isTitleReady: true,
@@ -272,5 +427,32 @@ describe("screen-reader title announcements", () => {
     });
 
     expect(loaded.announcement).toBe("Darcy Benoit");
+  });
+
+  test("distinguishes consecutive different targets that share the same announcement text", () => {
+    const initial = nextTitleAnnouncement(INITIAL_TITLE_ANNOUNCEMENT, {
+      isOpen: true,
+      isTitleReady: true,
+      targetKey: "course:COMP-1123",
+      title: "COMP-1123 Computer Programming 2",
+    });
+    const firstMissing = nextTitleAnnouncement(initial, {
+      isOpen: true,
+      isTitleReady: true,
+      targetKey: "professor:missing-1",
+      title: "This instructor isn't here",
+    });
+    const secondMissing = nextTitleAnnouncement(firstMissing, {
+      isOpen: true,
+      isTitleReady: true,
+      targetKey: "professor:missing-2",
+      title: "This instructor isn't here",
+    });
+
+    expect(firstMissing.announcement).toBe("This instructor isn't here");
+    expect(secondMissing.announcement).not.toBe(firstMissing.announcement);
+    expect(secondMissing.announcement.trim()).toBe(
+      "This instructor isn't here"
+    );
   });
 });

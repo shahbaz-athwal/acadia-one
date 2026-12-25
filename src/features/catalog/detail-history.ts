@@ -1,6 +1,10 @@
+import { MAX_DETAIL_CODE } from "@/features/catalog/detail-link";
+import type { DetailTarget } from "@/features/catalog/detail-link";
+
 export interface DetailLocationSnapshot {
   readonly index: number;
   readonly key: string;
+  readonly label: string;
   readonly pathname: string;
   readonly targetKey: string | null;
   readonly title: string;
@@ -9,6 +13,7 @@ export interface DetailLocationSnapshot {
 export interface DetailHistoryEntry {
   readonly index: number;
   readonly key: string;
+  readonly label: string;
   readonly pathname: string;
   readonly scrollTop: number;
   readonly targetKey: string;
@@ -56,6 +61,15 @@ export const INITIAL_DETAIL_HISTORY: DetailHistoryState = {
   lastClosed: null,
 };
 
+/** Short label for the drawer's Back button (code for courses, name for instructors). */
+export function shortDetailLabel(target: DetailTarget, title: string): string {
+  if (target.kind === "course") {
+    return target.code.toUpperCase().slice(0, MAX_DETAIL_CODE);
+  }
+
+  return title.trim() || "Instructor";
+}
+
 function findEntryPosition(
   entries: readonly DetailHistoryEntry[],
   snapshot: DetailLocationSnapshot
@@ -72,13 +86,14 @@ function findEntryPosition(
   );
 }
 
-/** Updates the stored label of the active entry once its query resolves. */
+/** Updates the stored label and title of a visited entry once its query resolves. */
 export function updateDetailEntryTitle(
   state: DetailHistoryState,
   key: string,
-  title: string
+  title: string,
+  label?: string
 ): DetailHistoryState {
-  if (title === "") {
+  if (title === "" && (label === undefined || label === "")) {
     return state;
   }
 
@@ -90,14 +105,24 @@ export function updateDetailEntryTitle(
 
   const existing = state.entries[position];
 
-  if (existing === undefined || existing.title === title) {
+  if (existing === undefined) {
+    return state;
+  }
+
+  const nextTitle = title || existing.title;
+  const nextLabel =
+    label !== undefined && label.trim() !== "" ? label.trim() : existing.label;
+
+  if (existing.title === nextTitle && existing.label === nextLabel) {
     return state;
   }
 
   return {
     ...state,
     entries: state.entries.map((entry, index) =>
-      index === position ? { ...entry, title } : entry
+      index === position
+        ? { ...entry, label: nextLabel, title: nextTitle }
+        : entry
     ),
   };
 }
@@ -114,13 +139,16 @@ function transitionOpenHistory(
     current.key === snapshot.key &&
     current.targetKey === snapshot.targetKey
   ) {
-    if (snapshot.title === "" || snapshot.title === current.title) {
-      return { didChangeContent: false, nextState: state, scrollAction: null };
-    }
+    const nextState = updateDetailEntryTitle(
+      state,
+      snapshot.key,
+      snapshot.title,
+      snapshot.label
+    );
 
     return {
       didChangeContent: false,
-      nextState: updateDetailEntryTitle(state, snapshot.key, snapshot.title),
+      nextState,
       scrollAction: null,
     };
   }
@@ -132,7 +160,8 @@ function transitionOpenHistory(
     const nextState = updateDetailEntryTitle(
       { ...state, currentPosition: existingPosition },
       targetEntry?.key ?? snapshot.key,
-      snapshot.title
+      snapshot.title,
+      snapshot.label
     );
 
     return {
@@ -190,7 +219,8 @@ function transitionOpenHistory(
 /**
  * Advances the in-drawer navigation stack when the router location changes.
  * Keeps per-entry scroll positions for Back/Forward navigation while starting
- * every newly pushed course or instructor at the top.
+ * every newly pushed course or instructor (including circular forward links)
+ * at the top.
  */
 export function transitionDetailHistory(
   state: DetailHistoryState,
@@ -216,6 +246,7 @@ export function transitionDetailHistory(
   const nextEntry: DetailHistoryEntry = {
     index: snapshot.index,
     key: snapshot.key,
+    label: snapshot.label,
     pathname: snapshot.pathname,
     scrollTop: 0,
     targetKey: snapshot.targetKey,
@@ -268,6 +299,16 @@ export function saveDetailScroll(
       index === position ? { ...entry, scrollTop: clamped } : entry
     ),
   };
+}
+
+export function getCurrentDetailEntry(
+  state: DetailHistoryState
+): DetailHistoryEntry | null {
+  if (state.currentPosition < 0) {
+    return null;
+  }
+
+  return state.entries[state.currentPosition] ?? null;
 }
 
 export function getPreviousDetailEntry(
@@ -409,8 +450,13 @@ export function nextTitleAnnouncement(
     return previous;
   }
 
+  // Append a non-breaking space if two distinct targets share the exact same
+  // text (e.g. two unknown instructors) so assistive tech still announces it.
+  const announcement =
+    previous.announcement === title ? `${title}\u00A0` : title;
+
   return {
-    announcement: title,
+    announcement,
     hasOpened: true,
     lastAnnounced: { targetKey, title },
   };
