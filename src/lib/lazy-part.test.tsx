@@ -1,17 +1,22 @@
+import { expect, test } from "bun:test";
+
 import { renderToString } from "react-dom/server";
 
 import { lazyPart } from "@/lib/lazy-part";
 
-import { expect, test } from "bun:test";
+function LoadedPart({ label }: { label: string }) {
+  return <button type="button">{label}</button>;
+}
 
 test("a preloaded lazy part renders its loaded component", async () => {
   const { Part, preload } = lazyPart(async () => {
-    return function LoadedPart({ label }: { label: string }) {
-      return <button type="button">{label}</button>;
-    };
+    await Promise.resolve();
+    return LoadedPart;
   });
 
-  await preload();
+  preload();
+  await Promise.resolve();
+  await Promise.resolve();
 
   expect(renderToString(<Part label="Watch this section" />)).toContain(
     "Watch this section"
