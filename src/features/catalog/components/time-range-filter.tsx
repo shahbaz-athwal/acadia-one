@@ -69,9 +69,10 @@ export const TimeRangeFilter = ({
     activeDrag === null
       ? formatTimeFilter(from, to)
       : formatSliderRange(activeDrag);
+  const isFiltered = from !== undefined || to !== undefined;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
         <h3 className="text-sm font-medium" id={labelId}>
           Between
@@ -80,7 +81,7 @@ export const TimeRangeFilter = ({
           {summary}
         </span>
       </div>
-      <div className="py-1">
+      <div className="px-1">
         <Slider
           aria-labelledby={labelId}
           getAriaLabel={getHandleLabel}
@@ -113,6 +114,23 @@ export const TimeRangeFilter = ({
           step={TIME_SLIDER_STEP}
           value={value}
         />
+      </div>
+      <div className="text-muted-foreground flex items-center justify-between text-xs tabular-nums">
+        <span aria-hidden>{formatTime(TIME_SLIDER_MIN)}</span>
+        {isFiltered ? (
+          <button
+            aria-label="Reset time filter"
+            className="hover:text-foreground focus-visible:ring-ring rounded-xs underline underline-offset-2 outline-none focus-visible:ring-2"
+            onClick={() => {
+              setDrag(null);
+              onChange({ from: undefined, to: undefined });
+            }}
+            type="button"
+          >
+            Reset
+          </button>
+        ) : null}
+        <span aria-hidden>{formatTime(TIME_SLIDER_MAX)}</span>
       </div>
     </div>
   );
