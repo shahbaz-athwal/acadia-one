@@ -87,17 +87,25 @@ function stripDetailFromHref(pathname: string, searchStr: string): string {
   return rest === "" ? pathname : `${pathname}?${rest}`;
 }
 
+function parseDetailFromRouterLocation(location: {
+  readonly pathname: string;
+  readonly searchStr: string;
+}): DetailTarget | null {
+  const detail = new URLSearchParams(location.searchStr).get("detail");
+  const fromSearch = parseDetailParam(detail ?? undefined);
+
+  if (fromSearch !== null) {
+    return fromSearch;
+  }
+
+  return parseLegacyDetailHref(location.pathname);
+}
+
 function hasActiveDetailInRouterLocation(location: {
   readonly pathname: string;
   readonly searchStr: string;
 }): boolean {
-  const detail = new URLSearchParams(location.searchStr).get("detail");
-
-  if (parseDetailParam(detail ?? undefined) !== null) {
-    return true;
-  }
-
-  return parseLegacyDetailHref(location.pathname) !== null;
+  return parseDetailFromRouterLocation(location) !== null;
 }
 
 function isInsideTransientOverlay(element: Element): boolean {
@@ -388,9 +396,12 @@ export function useDetailDrawerController({
         state.location.searchStr
       ),
       pathname: state.location.pathname,
+      targetKey: detailTargetKey(parseDetailFromRouterLocation(state.location)),
     }),
   });
   const targetKey = detailTargetKey(target) ?? "";
+  const expectedTargetKey = isOpen && targetKey !== "" ? targetKey : null;
+  const isLocationSynced = location.targetKey === expectedTargetKey;
 
   const historyRef = useRef<DetailHistoryState>(INITIAL_DETAIL_HISTORY);
   const activeKeyRef = useRef(location.key);
@@ -437,9 +448,9 @@ export function useDetailDrawerController({
   // Capture the last closed page scroll and clicked trigger (Safari/Firefox do
   // not focus clicked links, so we remember the trigger to return focus later).
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen || !isLocationSynced) {
       return () => {
-        // Frozen while the drawer is open.
+        // Frozen while the drawer is open or navigating into one.
       };
     }
 
@@ -493,7 +504,13 @@ export function useDetailDrawerController({
       document.removeEventListener("click", captureTrigger, true);
       document.removeEventListener("keydown", captureTrigger, true);
     };
-  }, [isOpen, location.index, location.pageHref, location.pathname]);
+  }, [
+    isLocationSynced,
+    isOpen,
+    location.index,
+    location.pageHref,
+    location.pathname,
+  ]);
 
   // Keep the active history entry's resolved title and short Back label fresh.
   useEffect(() => {
@@ -582,6 +599,10 @@ export function useDetailDrawerController({
   // Advance in-drawer history on location changes and request scroll reset or
   // restoration from the active presentation.
   useLayoutEffect(() => {
+    if (!isLocationSynced) {
+      return;
+    }
+
     if (dismissedKeyRef.current !== location.key || !isOpen) {
       dismissedKeyRef.current = null;
     }
@@ -639,7 +660,14 @@ export function useDetailDrawerController({
         scrollTop: desired,
       });
     }
-  }, [isOpen, location.index, location.key, location.pathname, targetKey]);
+  }, [
+    isLocationSynced,
+    isOpen,
+    location.index,
+    location.key,
+    location.pathname,
+    targetKey,
+  ]);
 
   const handleScrollChange = (scrollTop: number) => {
     currentScrollTopRef.current = scrollTop;
