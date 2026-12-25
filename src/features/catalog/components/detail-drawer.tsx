@@ -216,7 +216,7 @@ export const DetailDrawer = () => {
     }
   }, [isOpen, title]);
 
-  if (viewport === null || rendered === null) {
+  if (viewport === null) {
     return null;
   }
 
@@ -234,18 +234,21 @@ export const DetailDrawer = () => {
           dismiss();
         }
       }}
+      target={rendered}
       title={title}
     >
-      <DetailBoundary
-        key={detailTargetKey(rendered) ?? "empty"}
-        onClose={dismiss}
-      >
-        {rendered.kind === "course" ? (
-          <CourseDetail code={rendered.code} onDismiss={dismiss} />
-        ) : (
-          <ProfessorDetail id={rendered.id} onDismiss={dismiss} />
-        )}
-      </DetailBoundary>
+      {rendered === null ? null : (
+        <DetailBoundary
+          key={detailTargetKey(rendered) ?? "empty"}
+          onClose={dismiss}
+        >
+          {rendered.kind === "course" ? (
+            <CourseDetail code={rendered.code} onDismiss={dismiss} />
+          ) : (
+            <ProfessorDetail id={rendered.id} onDismiss={dismiss} />
+          )}
+        </DetailBoundary>
+      )}
     </Presentation>
   );
 };
