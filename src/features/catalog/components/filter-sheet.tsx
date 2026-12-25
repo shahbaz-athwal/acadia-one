@@ -32,8 +32,9 @@ export const FilterSheet = ({
       <SheetPanel>
         <CourseFilters search={search} term={term} />
       </SheetPanel>
-      <SheetFooter>
+      <SheetFooter className="pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
         <Button
+          className="min-h-11"
           onClick={() => {
             onOpenChange(false);
           }}

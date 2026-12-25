@@ -80,9 +80,10 @@ export const TimeRangeFilter = ({
           {summary}
         </span>
       </div>
-      <div className="py-1">
+      <div className="touch-none select-none" data-base-ui-swipe-ignore="">
         <Slider
           aria-labelledby={labelId}
+          className="**:data-[slot=slider-control]:min-w-0 **:data-[slot=slider-control]:touch-none **:data-[slot=slider-control]:items-center **:data-[slot=slider-thumb]:touch-none **:data-[slot=slider-thumb]:after:absolute **:data-[slot=slider-thumb]:after:top-1/2 **:data-[slot=slider-thumb]:after:left-1/2 **:data-[slot=slider-thumb]:after:size-11 **:data-[slot=slider-thumb]:after:-translate-1/2 **:data-[slot=slider-thumb]:after:rounded-full **:data-[slot=slider-control]:max-md:min-h-11 **:data-[slot=slider-thumb]:max-md:size-6 **:data-[slot=slider-track]:max-md:h-1.5 **:data-[slot=slider-control]:md:py-2"
           getAriaLabel={getHandleLabel}
           getAriaValueText={getHandleValueText}
           largeStep={TIME_SLIDER_LARGE_STEP}
