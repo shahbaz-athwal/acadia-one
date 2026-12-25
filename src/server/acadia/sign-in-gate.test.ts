@@ -22,20 +22,20 @@ let mostAtOnce = 0;
 let gate: SignInGate;
 
 /** Takes a moment and rejects everything. */
-const authenticate = mock((_username: string, _password: string) => {
-  const reject = async () => {
-    running += 1;
-    mostAtOnce = Math.max(mostAtOnce, running);
-    await Bun.sleep(1);
-    running -= 1;
+const reject = async () => {
+  running += 1;
+  mostAtOnce = Math.max(mostAtOnce, running);
+  await Bun.sleep(1);
+  running -= 1;
 
-    return err(
-      acadiaFailure("auth", { message: "", type: "incorrect_credential" })
-    );
-  };
+  return err(
+    acadiaFailure("auth", { message: "", type: "incorrect_credential" })
+  );
+};
 
-  return new ResultAsync(reject());
-});
+const authenticate = mock(
+  (_username: string, _password: string) => new ResultAsync(reject())
+);
 
 const guess = async (username: string, address: string | null = null) =>
   await gate.attempt({

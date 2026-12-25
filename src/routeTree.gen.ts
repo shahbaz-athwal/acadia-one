@@ -9,25 +9,35 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppDegreeRouteImport } from './routes/_app/degree'
+import { Route as AppScheduleRouteImport } from './routes/_app/schedule'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
-import { Route as AppScheduleRouteImport } from './routes/_app/schedule'
-import { Route as AppDegreeRouteImport } from './routes/_app/degree'
 import { Route as AppCoursesIndexRouteImport } from './routes/_app/courses/index'
-import { Route as AppSTokenRouteImport } from './routes/_app/s/$token'
-import { Route as AppProfessorsIdRouteImport } from './routes/_app/professors/$id'
 import { Route as AppCoursesCodeRouteImport } from './routes/_app/courses/$code'
+import { Route as AppProfessorsIdRouteImport } from './routes/_app/professors/$id'
+import { Route as AppSTokenRouteImport } from './routes/_app/s/$token'
 
-const AppRoute = AppRouteImport.update({
-  id: '/_app',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppDegreeRoute = AppDegreeRouteImport.update({
+  id: '/degree',
+  path: '/degree',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppScheduleRoute = AppScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
+  getParentRoute: () => AppRoute,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/admin/',
@@ -39,24 +49,14 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
   path: '/admin/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AppScheduleRoute = AppScheduleRouteImport.update({
-  id: '/schedule',
-  path: '/schedule',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDegreeRoute = AppDegreeRouteImport.update({
-  id: '/degree',
-  path: '/degree',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppCoursesIndexRoute = AppCoursesIndexRouteImport.update({
   id: '/courses/',
   path: '/courses/',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSTokenRoute = AppSTokenRouteImport.update({
-  id: '/s/$token',
-  path: '/s/$token',
+const AppCoursesCodeRoute = AppCoursesCodeRouteImport.update({
+  id: '/courses/$code',
+  path: '/courses/$code',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProfessorsIdRoute = AppProfessorsIdRouteImport.update({
@@ -64,9 +64,9 @@ const AppProfessorsIdRoute = AppProfessorsIdRouteImport.update({
   path: '/professors/$id',
   getParentRoute: () => AppRoute,
 } as any)
-const AppCoursesCodeRoute = AppCoursesCodeRouteImport.update({
-  id: '/courses/$code',
-  path: '/courses/$code',
+const AppSTokenRoute = AppSTokenRouteImport.update({
+  id: '/s/$token',
+  path: '/s/$token',
   getParentRoute: () => AppRoute,
 } as any)
 
@@ -151,6 +151,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app': {
       id: '/_app'
       path: ''
@@ -158,12 +165,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/degree': {
+      id: '/_app/degree'
+      path: '/degree'
+      fullPath: '/degree'
+      preLoaderRoute: typeof AppDegreeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/schedule': {
+      id: '/_app/schedule'
+      path: '/schedule'
+      fullPath: '/schedule'
+      preLoaderRoute: typeof AppScheduleRouteImport
+      parentRoute: typeof AppRoute
     }
     '/admin/': {
       id: '/admin/'
@@ -179,20 +193,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_app/schedule': {
-      id: '/_app/schedule'
-      path: '/schedule'
-      fullPath: '/schedule'
-      preLoaderRoute: typeof AppScheduleRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/degree': {
-      id: '/_app/degree'
-      path: '/degree'
-      fullPath: '/degree'
-      preLoaderRoute: typeof AppDegreeRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/courses/': {
       id: '/_app/courses/'
       path: '/courses'
@@ -200,11 +200,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCoursesIndexRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/s/$token': {
-      id: '/_app/s/$token'
-      path: '/s/$token'
-      fullPath: '/s/$token'
-      preLoaderRoute: typeof AppSTokenRouteImport
+    '/_app/courses/$code': {
+      id: '/_app/courses/$code'
+      path: '/courses/$code'
+      fullPath: '/courses/$code'
+      preLoaderRoute: typeof AppCoursesCodeRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/professors/$id': {
@@ -214,11 +214,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProfessorsIdRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/courses/$code': {
-      id: '/_app/courses/$code'
-      path: '/courses/$code'
-      fullPath: '/courses/$code'
-      preLoaderRoute: typeof AppCoursesCodeRouteImport
+    '/_app/s/$token': {
+      id: '/_app/s/$token'
+      path: '/s/$token'
+      fullPath: '/s/$token'
+      preLoaderRoute: typeof AppSTokenRouteImport
       parentRoute: typeof AppRoute
     }
   }

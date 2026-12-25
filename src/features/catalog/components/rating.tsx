@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/format";
 
 export const RatingBadge = ({ rating }: { rating: RatingSummary }) =>
   rating.quality === null ? null : (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap text-sm">
+    <span className="inline-flex items-center gap-1 text-sm whitespace-nowrap">
       <StarIcon className="size-3.5 fill-amber-400 text-amber-500" />
       <span className="font-medium tabular-nums">
         {rating.quality.toFixed(1)}
@@ -50,7 +50,7 @@ export const ReviewList = ({ reviews }: { reviews: readonly Review[] }) =>
             </p>
           )}
           {review.tags.length > 0 ? (
-            <p className="mt-1.5 text-muted-foreground text-xs">
+            <p className="text-muted-foreground mt-1.5 text-xs">
               {review.tags.join(" · ")}
             </p>
           ) : null}

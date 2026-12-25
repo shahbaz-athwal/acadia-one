@@ -20,7 +20,7 @@ const SharedSchedulePage = () => {
     <div className="flex flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-semibold text-xl">{data.name}</h1>
+          <h1 className="text-xl font-semibold">{data.name}</h1>
           <p className="text-muted-foreground text-sm">
             {formatTerm(term?.name ?? data.termCode)}, shared with you
           </p>
@@ -52,6 +52,9 @@ export const Route = createFileRoute("/_app/s/$token")({
     ],
   }),
   loader: async ({ context: { queryClient }, params }) => {
-    await queryClient.ensureQueryData(sharedScheduleQuery(params.token));
+    await queryClient.query({
+      ...sharedScheduleQuery(params.token),
+      staleTime: "static",
+    });
   },
 });

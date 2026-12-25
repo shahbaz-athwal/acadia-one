@@ -30,7 +30,7 @@ const ProfessorPage = () => {
         <p className="text-muted-foreground">
           {data.departments.join(", ") || "Instructor"}
         </p>
-        <h1 className="mt-1 font-semibold text-2xl tracking-tight sm:text-3xl">
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
           {data.name}
         </h1>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -42,7 +42,7 @@ const ProfessorPage = () => {
           )}
           {data.rmpLegacyId === null ? null : (
             <a
-              className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"
+              className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
               href={`https://www.ratemyprofessors.com/professor/${data.rmpLegacyId}`}
               rel="noreferrer"
               target="_blank"
@@ -55,16 +55,16 @@ const ProfessorPage = () => {
       </header>
 
       <section>
-        <h2 className="font-semibold text-lg">Teaching</h2>
+        <h2 className="text-lg font-semibold">Teaching</h2>
         {terms.length === 0 ? (
-          <p className="mt-2 text-muted-foreground text-sm">
+          <p className="text-muted-foreground mt-2 text-sm">
             No sections in any current term.
           </p>
         ) : (
           <div className="mt-2 flex flex-col gap-6">
             {terms.map((group) => (
               <div key={group.term.code}>
-                <h3 className="font-medium text-muted-foreground text-sm">
+                <h3 className="text-muted-foreground text-sm font-medium">
                   {formatTerm(group.term.name)}
                 </h3>
                 <SectionList
@@ -79,7 +79,7 @@ const ProfessorPage = () => {
       </section>
 
       <section>
-        <h2 className="mb-3 font-semibold text-lg">Student reviews</h2>
+        <h2 className="mb-3 text-lg font-semibold">Student reviews</h2>
         <ReviewList
           reviews={data.reviews.map((review) => ({
             ...review,
@@ -106,6 +106,9 @@ export const Route = createFileRoute("/_app/professors/$id")({
   component: ProfessorPage,
   head: () => ({ meta: [{ title: "Instructor · Acadia One" }] }),
   loader: async ({ context: { queryClient }, params }) => {
-    await queryClient.ensureQueryData(professorQuery(params.id));
+    await queryClient.query({
+      ...professorQuery(params.id),
+      staleTime: "static",
+    });
   },
 });

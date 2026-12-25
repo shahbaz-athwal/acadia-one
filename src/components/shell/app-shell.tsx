@@ -15,7 +15,7 @@ const LINKS = [
 
 export const AppShell = ({ children }: { children: ReactNode }) => (
   <div className="flex min-h-dvh flex-col">
-    <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur-sm">
+    <header className="bg-background/90 sticky top-0 z-30 border-b backdrop-blur-sm">
       <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-2 px-4">
         <Link
           className="mr-4 font-semibold tracking-tight outline-none focus-visible:underline"
@@ -26,7 +26,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => (
         <nav aria-label="Main" className="flex gap-1 max-md:hidden">
           {LINKS.map(({ label, to }) => (
             <Link
-              className="rounded-md px-3 py-1.5 font-medium text-muted-foreground text-sm outline-none hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="text-muted-foreground hover:text-foreground data-[status=active]:bg-accent data-[status=active]:text-foreground focus-visible:ring-ring rounded-md px-3 py-1.5 text-sm font-medium outline-none focus-visible:ring-2"
               key={to}
               to={to}
             >
@@ -46,11 +46,11 @@ export const AppShell = ({ children }: { children: ReactNode }) => (
     </main>
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="bg-background fixed inset-x-0 bottom-0 z-30 flex border-t pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       {LINKS.map(({ icon: Icon, label, to }) => (
         <Link
-          className="flex flex-1 flex-col items-center gap-1 py-2.5 font-medium text-muted-foreground text-xs data-[status=active]:text-brand"
+          className="text-muted-foreground data-[status=active]:text-brand flex flex-1 flex-col items-center gap-1 py-2.5 text-xs font-medium"
           key={to}
           to={to}
         >

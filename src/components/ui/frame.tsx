@@ -2,11 +2,14 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Frame({ className, ...props }: React.ComponentProps<"div">) {
+export function Frame({
+  className,
+  ...props
+}: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
       className={cn(
-        "relative flex flex-col rounded-2xl bg-muted/72 p-1",
+        "bg-muted/72 relative flex flex-col rounded-2xl p-1",
         "*:[[data-slot=frame-panel]+[data-slot=frame-panel]]:mt-1",
         className
       )}
@@ -16,11 +19,14 @@ function Frame({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function FramePanel({ className, ...props }: React.ComponentProps<"div">) {
+export function FramePanel({
+  className,
+  ...props
+}: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
       className={cn(
-        "relative rounded-xl border bg-background bg-clip-padding p-5 shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-xl)-1px)] before:shadow-[0_1px_--theme(--color-black/6%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+        "bg-background relative rounded-xl border bg-clip-padding p-5 shadow-xs/5 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-xl)-1px)] before:shadow-[0_1px_--theme(--color-black/4%)] dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
         className
       )}
       data-slot="frame-panel"
@@ -29,7 +35,10 @@ function FramePanel({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function FrameHeader({ className, ...props }: React.ComponentProps<"header">) {
+export function FrameHeader({
+  className,
+  ...props
+}: React.ComponentProps<"header">): React.ReactElement {
   return (
     <header
       className={cn("flex flex-col px-5 py-4", className)}
@@ -39,20 +48,23 @@ function FrameHeader({ className, ...props }: React.ComponentProps<"header">) {
   );
 }
 
-function FrameTitle({ className, ...props }: React.ComponentProps<"div">) {
+export function FrameTitle({
+  className,
+  ...props
+}: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
-      className={cn("font-semibold text-sm", className)}
+      className={cn("text-sm font-semibold", className)}
       data-slot="frame-panel-title"
       {...props}
     />
   );
 }
 
-function FrameDescription({
+export function FrameDescription({
   className,
   ...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
       className={cn("text-muted-foreground text-sm", className)}
@@ -62,21 +74,15 @@ function FrameDescription({
   );
 }
 
-function FrameFooter({ className, ...props }: React.ComponentProps<"footer">) {
+export function FrameFooter({
+  className,
+  ...props
+}: React.ComponentProps<"footer">): React.ReactElement {
   return (
     <footer
-      className={cn("flex flex-col gap-1 px-5 py-4", className)}
+      className={cn("px-5 py-4", className)}
       data-slot="frame-panel-footer"
       {...props}
     />
   );
 }
-
-export {
-  Frame,
-  FramePanel,
-  FrameHeader,
-  FrameTitle,
-  FrameDescription,
-  FrameFooter,
-};

@@ -121,7 +121,7 @@ export const WeekGrid = ({
         <div className="border-b" />
         {days.map((day) => (
           <div
-            className="border-b border-l py-2 text-center font-medium text-sm"
+            className="border-b border-l py-2 text-center text-sm font-medium"
             key={day}
           >
             {LONG_DAYS[day]?.slice(0, 3)}
@@ -131,7 +131,7 @@ export const WeekGrid = ({
           {hours.map((hour, index) => (
             <span
               className={cn(
-                "absolute right-1.5 whitespace-nowrap text-[0.6875rem] text-muted-foreground tabular-nums sm:right-2 sm:text-xs",
+                "text-muted-foreground absolute right-1.5 text-[0.6875rem] whitespace-nowrap tabular-nums sm:right-2 sm:text-xs",
                 index === 0 ? "translate-y-1" : "-translate-y-1/2"
               )}
               key={hour}
@@ -156,10 +156,10 @@ export const WeekGrid = ({
               ({ block, column, columns }) => (
                 <Link
                   className={cn(
-                    "absolute overflow-hidden rounded-md border-l-3 px-1 py-1 text-[0.6875rem] leading-tight sm:px-1.5 sm:text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "focus-visible:ring-ring absolute overflow-hidden rounded-md border-l-3 px-1 py-1 text-[0.6875rem] leading-tight outline-none focus-visible:ring-2 sm:px-1.5 sm:text-xs",
                     BLOCK_COLORS[block.entry.color],
                     isOverlapping(block, byDay.get(day) ?? []) &&
-                      "ring-1 ring-destructive"
+                      "ring-destructive ring-1"
                   )}
                   key={`${block.entry.sectionId}${block.start}${block.meeting.location}`}
                   params={{ code: block.entry.label.split(" ")[0] ?? "" }}

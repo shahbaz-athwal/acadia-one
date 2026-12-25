@@ -87,7 +87,7 @@ const Group = ({
       <div className="min-w-0 flex-1">
         <p>{group.text}</p>
         {group.applied.length > 0 ? (
-          <ul className="mt-1 text-muted-foreground">
+          <ul className="text-muted-foreground mt-1">
             {group.applied.map((course) => (
               <li key={`${course.code}${course.status}`}>
                 <Link
@@ -108,7 +108,7 @@ const Group = ({
               <li key={code}>
                 <Link
                   className={cn(
-                    "inline-block rounded-md border px-2 py-0.5 text-xs hover:bg-accent",
+                    "hover:bg-accent inline-block rounded-md border px-2 py-0.5 text-xs",
                     offered.has(code)
                       ? "border-brand/50 font-medium"
                       : "text-muted-foreground"
@@ -126,7 +126,7 @@ const Group = ({
               </li>
             ))}
             {options.length > shown.length ? (
-              <li className="self-center text-muted-foreground text-xs">
+              <li className="text-muted-foreground self-center text-xs">
                 and {options.length - shown.length} more
               </li>
             ) : null}
@@ -172,13 +172,14 @@ export const ProgramView = ({
 
   return (
     <section>
-      <h2 className="text-balance font-semibold text-xl">{program.title}</h2>
+      <h2 className="text-xl font-semibold text-balance">{program.title}</h2>
       <div
         aria-label={`${completed} of ${required} credits completed`}
         aria-valuemax={required}
         aria-valuemin={0}
         aria-valuenow={completed}
-        className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-muted"
+        className="bg-muted mt-4 flex h-2.5 overflow-hidden rounded-full"
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <progress> cannot show a second, in-progress segment.
         role="progressbar"
       >
         <span className="bg-brand" style={{ width: `${donePercent}%` }} />
@@ -189,7 +190,7 @@ export const ProgramView = ({
           }}
         />
       </div>
-      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm [&_dd]:font-medium [&_dt]:text-muted-foreground [&>div]:flex [&>div]:gap-1.5">
+      <dl className="[&_dt]:text-muted-foreground mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm [&_dd]:font-medium [&>div]:flex [&>div]:gap-1.5">
         <div>
           <dt>Completed</dt>
           <dd>
@@ -214,9 +215,9 @@ export const ProgramView = ({
           </div>
         )}
       </dl>
-      <p className="mt-5 text-muted-foreground text-sm">
+      <p className="text-muted-foreground mt-5 text-sm">
         Outlined in color:{" "}
-        <span className="rounded-md border border-brand/50 px-1.5 py-0.5 font-medium text-foreground text-xs">
+        <span className="border-brand/50 text-foreground rounded-md border px-1.5 py-0.5 text-xs font-medium">
           runs in {termName}
         </span>
       </p>
@@ -226,17 +227,17 @@ export const ProgramView = ({
             defaultOpen={requirement.status !== "done"}
             key={requirement.id}
           >
-            <CollapsibleTrigger className="group flex w-full items-center gap-2.5 px-4 py-3 text-left font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <CollapsibleTrigger className="group focus-visible:ring-ring flex w-full items-center gap-2.5 px-4 py-3 text-left font-medium outline-none focus-visible:ring-2">
               <StatusIcon status={requirement.status} />
               <span className="flex-1">{requirement.title}</span>
-              <ChevronDownIcon className="size-4 text-muted-foreground transition-transform group-data-panel-open:rotate-180" />
+              <ChevronDownIcon className="text-muted-foreground size-4 transition-transform group-data-panel-open:rotate-180" />
             </CollapsibleTrigger>
             <CollapsibleContent>
               <div className="flex flex-col gap-3 px-4 pb-4">
                 {requirement.parts.map((part) => (
                   <div key={part.id}>
                     {part.title && part.title !== requirement.title ? (
-                      <h3 className="font-medium text-muted-foreground text-sm">
+                      <h3 className="text-muted-foreground text-sm font-medium">
                         {part.title}
                       </h3>
                     ) : null}

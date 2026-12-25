@@ -17,6 +17,8 @@ export default defineConfig({
   rules: {
     "func-style": "off",
     "no-inline-comments": "off",
+    // The React Compiler already memoises context values.
+    "react/jsx-no-constructed-context-values": "off",
     "sort-keys": "off",
   },
 });

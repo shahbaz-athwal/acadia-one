@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { count } from "drizzle-orm";
 
 import { createDatabase } from "../src/db/index";
 import { terms } from "../src/db/schema";
@@ -27,10 +27,7 @@ try {
   // department list, so a freshly migrated database is never entirely empty.
   // Terms are importer-owned, so rows here mean a catalog actually landed.
   const importedTerms =
-    database
-      .select({ count: sql<number>`count(*)` })
-      .from(terms)
-      .get()?.count ?? 0;
+    database.select({ count: count() }).from(terms).get()?.count ?? 0;
 
   if (onlyIfEmpty && importedTerms > 0) {
     process.stdout.write(

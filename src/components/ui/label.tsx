@@ -2,17 +2,18 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
+import type React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Label({
+export function Label({
   className,
   render,
   ...props
-}: useRender.ComponentProps<"label">) {
+}: useRender.ComponentProps<"label">): React.ReactElement {
   const defaultProps = {
     className: cn(
-      "inline-flex items-center gap-2 text-base/4.5 sm:text-sm/4 font-medium",
+      "text-foreground inline-flex items-center gap-2 text-base/4.5 font-medium sm:text-sm/4",
       className
     ),
     "data-slot": "label",
@@ -24,5 +25,3 @@ function Label({
     render,
   });
 }
-
-export { Label };

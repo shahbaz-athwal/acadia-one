@@ -108,7 +108,7 @@ export const AccountGuard = ({ children }: { children: ReactNode }) => {
       opened.close();
       globalThis.removeEventListener("pageshow", onPageShow);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- once per page.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- once per page.
   }, []);
 
   const leave: LeaveAccount = (notice) => {

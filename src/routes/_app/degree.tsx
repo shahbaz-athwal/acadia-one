@@ -67,7 +67,7 @@ const Grades = ({ terms }: { terms: readonly TermGrades[] }) =>
                 className="flex items-baseline gap-3 py-2"
                 key={`${course.code}${course.title}`}
               >
-                <span className="w-24 shrink-0 text-muted-foreground">
+                <span className="text-muted-foreground w-24 shrink-0">
                   {course.code}
                 </span>
                 <span className="min-w-0 flex-1">{course.title}</span>
@@ -230,9 +230,9 @@ const DegreePage = () => {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-semibold text-2xl tracking-tight">My degree</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">My degree</h1>
         {saved ? (
-          <div className="flex items-center gap-2 text-muted-foreground text-sm">
+          <div className="text-muted-foreground flex items-center gap-2 text-sm">
             From Self-Service, {formatDate(saved.fetchedAt)}
             <Button
               disabled={refresh.isPending}
@@ -258,7 +258,7 @@ const DegreePage = () => {
           <Link
             aria-current={active === value ? "page" : undefined}
             className={cn(
-              "-mb-px whitespace-nowrap border-transparent border-b-2 pb-2 font-medium text-muted-foreground text-sm hover:text-foreground",
+              "text-muted-foreground hover:text-foreground -mb-px border-b-2 border-transparent pb-2 text-sm font-medium whitespace-nowrap",
               active === value && "border-brand text-foreground"
             )}
             key={value}
@@ -278,7 +278,7 @@ export const Route = createFileRoute("/_app/degree")({
   component: DegreePage,
   head: () => ({ meta: [{ title: "My degree · Acadia One" }] }),
   loader: async ({ context: { queryClient } }) => {
-    await queryClient.ensureQueryData(degreeQuery());
+    await queryClient.query({ ...degreeQuery(), staleTime: "static" });
   },
   validateSearch: z.object({
     view: z.enum(["plan", "grades", "what-if"]).optional().catch(UNSET),

@@ -63,8 +63,8 @@ function parseTimeToMinutes(value: string | null) {
     return null;
   }
 
-  let hours = Number.parseInt(matchGroups.hours ?? "", 10);
-  const minutes = Number.parseInt(matchGroups.minutes ?? "", 10);
+  let hours = Number(matchGroups.hours);
+  const minutes = Number(matchGroups.minutes);
   const period = matchGroups.period?.toLowerCase().replaceAll(".", "");
 
   if (Number.isNaN(hours) || Number.isNaN(minutes) || minutes > 59) {

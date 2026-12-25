@@ -267,7 +267,7 @@ const SchedulePage = () => {
             </span>
           </div>
           {entries.length === 0 ? (
-            <p className="mt-2 text-muted-foreground text-sm">
+            <p className="text-muted-foreground mt-2 text-sm">
               Nothing here yet. Classes you add from Courses show up on this
               week.
             </p>

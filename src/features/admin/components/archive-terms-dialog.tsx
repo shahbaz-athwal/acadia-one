@@ -85,7 +85,7 @@ export const ArchiveTermsDialog = ({
           <AlertDialogDescription>{impact}</AlertDialogDescription>
         </AlertDialogHeader>
         {archiveMutation.isError && (
-          <div className="px-6 pb-2 text-destructive-foreground text-sm">
+          <div className="text-destructive-foreground px-6 pb-2 text-sm">
             {archiveMutation.error.message}
           </div>
         )}

@@ -33,6 +33,7 @@ function toStatus(value: string | null | undefined): RequirementStatus {
 
 /** Levels arrive as `100`, `1000` or `1` depending on the program. */
 function toLevel(value: string): number[] {
+  // oxlint-disable-next-line unicorn/prefer-number-coercion -- Number() would drop a level with text after it, such as "1000-level".
   const number = Number.parseInt(value, 10);
 
   if (Number.isNaN(number) || number < FIRST_LEVEL_DIGIT) {

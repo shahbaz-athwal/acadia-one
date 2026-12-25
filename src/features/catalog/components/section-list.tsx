@@ -27,7 +27,12 @@ import {
   sectionLabel,
   sectionsOverlap,
 } from "@/features/schedule/rules";
-import { formatAge, formatMeeting, formatPlace } from "@/lib/format";
+import {
+  formatAge,
+  formatMeeting,
+  formatPlace,
+  isOlderThan,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** Newer than this needs no date next to it. */
@@ -43,7 +48,7 @@ export const SeatCount = ({ section }: { section: SectionView }) => {
   return (
     <span className="flex flex-col">
       {isFull(section) ? (
-        <span className="font-medium text-destructive-foreground">
+        <span className="text-destructive-foreground font-medium">
           Full
           {(seats.waitlisted ?? 0) > 0 ? `, ${seats.waitlisted} waiting` : ""}
         </span>
@@ -53,7 +58,7 @@ export const SeatCount = ({ section }: { section: SectionView }) => {
           {(seats.capacity ?? 0) > 0 ? ` of ${seats.capacity}` : ""} seats left
         </span>
       )}
-      {Date.now() - seats.checkedAt.getTime() > SEATS_OLD_MS ? (
+      {isOlderThan(seats.checkedAt, SEATS_OLD_MS) ? (
         <span
           className="text-muted-foreground text-xs"
           suppressHydrationWarning
@@ -206,7 +211,7 @@ const SectionRow = ({
             </span>
           ) : null}
         </span>
-        <span className="min-w-0 text-muted-foreground">
+        <span className="text-muted-foreground min-w-0">
           {section.professors.length === 0
             ? "Instructor not set"
             : section.professors.map(({ id, name }, index) => (

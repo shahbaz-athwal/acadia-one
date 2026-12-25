@@ -194,7 +194,7 @@ export const OverviewPanel = () => {
                 {formatNumber(entry.rows)}
               </CardTitle>
             </CardHeader>
-            <CardContent className="px-4 text-muted-foreground text-xs">
+            <CardContent className="text-muted-foreground px-4 text-xs">
               {entry.label}
             </CardContent>
           </Card>
@@ -221,7 +221,7 @@ export const OverviewPanel = () => {
                 <TableRow key={row.label}>
                   <TableCell className="whitespace-normal">
                     <span className="font-medium">{row.label}</span>
-                    <p className="mt-0.5 text-muted-foreground text-xs">
+                    <p className="text-muted-foreground mt-0.5 text-xs">
                       {row.hint}
                     </p>
                   </TableCell>

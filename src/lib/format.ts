@@ -73,6 +73,10 @@ const dateFormat = new Intl.DateTimeFormat("en-CA", {
 
 export const formatDate = (date: Date) => dateFormat.format(date);
 
+export function isOlderThan(date: Date, ageMs: number, now = new Date()) {
+  return now.getTime() - date.getTime() > ageMs;
+}
+
 /** How long ago something was checked, in the words people use for it. */
 export function formatAge(date: Date, now = new Date()) {
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);

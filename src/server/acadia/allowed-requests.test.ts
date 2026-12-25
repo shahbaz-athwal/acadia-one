@@ -34,11 +34,11 @@ test("registration changes are refused even with plan sync on", () => {
   }
 });
 
-test("adding to the plan is refused unless it is switched on", () => {
-  const add = () => {
-    assertPortalRequestAllowed("POST", `${PLANNING}/AddSection`);
-  };
+const add = () => {
+  assertPortalRequestAllowed("POST", `${PLANNING}/AddSection`);
+};
 
+test("adding to the plan is refused unless it is switched on", () => {
   expect(add).toThrow(ForbiddenPortalRequestError);
 
   process.env.ACADIA_PLAN_SYNC = "true";
