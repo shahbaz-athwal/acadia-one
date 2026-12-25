@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -14,6 +14,7 @@ import {
   useDrawerScrollBehavior,
 } from "@/features/catalog/components/use-detail-drawer";
 import type { DetailDrawerPresentationProps } from "@/features/catalog/components/use-detail-drawer";
+import { observeDetailVisibility } from "@/features/catalog/detail-header-visibility";
 
 const SCROLLED_SHADOW_THRESHOLD = 8;
 
@@ -42,6 +43,8 @@ export const DetailDrawerDesktop = ({
   const onScrollChangeRef = useRef(onScrollChange);
   const [isViewportMounted, setIsViewportMounted] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isTitleVisible, setIsTitleVisible] = useState(false);
+  const [isSingleActionVisible, setIsSingleActionVisible] = useState(false);
 
   const setViewportRef = (node: HTMLDivElement | null) => {
     viewportRef.current = node;
@@ -64,6 +67,33 @@ export const DetailDrawerDesktop = ({
     scrollRequest,
     scrollThreshold: SCROLLED_SHADOW_THRESHOLD,
   });
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+
+    if (!isViewportMounted || viewport === null) {
+      setIsTitleVisible(false);
+      setIsSingleActionVisible(false);
+
+      return () => {
+        // Reset visibility once the drawer scroll viewport unmounts.
+      };
+    }
+
+    if (!isOpen) {
+      return () => {
+        // Keep last visibility while the closing transition runs.
+      };
+    }
+
+    return observeDetailVisibility({
+      onChange: (next) => {
+        setIsTitleVisible(next.isTitleVisible);
+        setIsSingleActionVisible(next.isSingleActionVisible);
+      },
+      viewport,
+    });
+  }, [isOpen, isViewportMounted]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -104,6 +134,7 @@ export const DetailDrawerDesktop = ({
             className="bg-popover text-popover-foreground relative col-start-2 flex max-h-full min-h-0 w-[min(calc(100vw-5rem),42rem)] min-w-0 flex-col border-s shadow-lg/5 transition-[opacity,translate] duration-200 ease-out will-change-transform outline-none not-dark:bg-clip-padding data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-ending-style:translate-x-6 motion-safe:data-starting-style:translate-x-6 motion-reduce:transition-none"
             data-slot="detail-drawer-desktop"
             finalFocus={getFinalFocus}
+            initialFocus={popupRef}
             ref={popupRef}
           >
             <output
@@ -117,6 +148,8 @@ export const DetailDrawerDesktop = ({
             <DetailDrawerDesktopHeader
               backLabel={backLabel}
               isScrolled={isScrolled}
+              isSingleActionVisible={isSingleActionVisible}
+              isTitleVisible={isTitleVisible}
               onBack={onBack}
               onJumpToSections={() => {
                 scrollToDetailSections(popupRef.current);

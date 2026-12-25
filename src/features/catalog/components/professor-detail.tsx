@@ -147,7 +147,10 @@ export const ProfessorDetail = ({
         <p className="text-muted-foreground">
           {data.departments.join(", ") || "Instructor"}
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight wrap-break-word">
+        <h1
+          className="mt-1 text-2xl font-semibold tracking-tight wrap-break-word"
+          data-detail-title=""
+        >
           {data.name}
         </h1>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

@@ -158,7 +158,10 @@ const CourseDetailBody = ({ data }: { readonly data: FoundCourse }) => {
         <p className="text-muted-foreground">
           {course.code} · {formatCredits(course.credits)}
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-balance">
+        <h1
+          className="mt-1 text-2xl font-semibold tracking-tight text-balance"
+          data-detail-title=""
+        >
           {course.title}
         </h1>
         {course.rating.quality === null ? null : (

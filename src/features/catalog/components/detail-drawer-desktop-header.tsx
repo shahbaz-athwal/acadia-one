@@ -59,9 +59,11 @@ const SingleSectionAction = ({
 
 const CourseHeaderAction = ({
   code,
+  isSingleActionVisible,
   onJumpToSections,
 }: {
   readonly code: string;
+  readonly isSingleActionVisible: boolean;
   readonly onJumpToSections: () => void;
 }) => {
   const action = useCachedCourseAction(code);
@@ -71,7 +73,9 @@ const CourseHeaderAction = ({
   }
 
   if (action.kind === "single") {
-    return <SingleSectionAction section={action.section} />;
+    return isSingleActionVisible ? null : (
+      <SingleSectionAction section={action.section} />
+    );
   }
 
   const hasAdded = action.addedCodes.length > 0;
@@ -147,6 +151,8 @@ const HeaderTitleText = ({
 export const DetailDrawerDesktopHeader = ({
   backLabel,
   isScrolled,
+  isSingleActionVisible,
+  isTitleVisible,
   onBack,
   onJumpToSections,
   target,
@@ -154,6 +160,8 @@ export const DetailDrawerDesktopHeader = ({
 }: {
   readonly backLabel: string | null;
   readonly isScrolled: boolean;
+  readonly isSingleActionVisible: boolean;
+  readonly isTitleVisible: boolean;
   readonly onBack: () => void;
   readonly onJumpToSections: () => void;
   readonly target: DetailTarget | null;
@@ -179,13 +187,19 @@ export const DetailDrawerDesktopHeader = ({
         Back
       </Button>
     )}
-    <SheetTitle className="min-w-0 flex-1 truncate text-sm leading-snug font-medium">
+    <SheetTitle
+      className={cn(
+        "min-w-0 flex-1 truncate text-sm leading-snug font-medium transition-opacity motion-reduce:transition-none",
+        isTitleVisible && "pointer-events-none opacity-0 select-none"
+      )}
+    >
       <HeaderTitleText target={target} title={title} />
     </SheetTitle>
     <div className="flex shrink-0 items-center gap-1.5">
       {target?.kind === "course" ? (
         <CourseHeaderAction
           code={target.code}
+          isSingleActionVisible={isSingleActionVisible}
           onJumpToSections={onJumpToSections}
         />
       ) : null}

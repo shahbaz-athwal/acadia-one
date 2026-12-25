@@ -25,24 +25,52 @@ export function formatDays(days: readonly number[]) {
   return days.map((day) => SHORT_DAYS[day] ?? "").join(" ");
 }
 
-/** Says what is known, since Acadia often fills in only half of it. */
-export function formatMeeting({ days, end, isOnline, start }: Meeting) {
+export interface FormattedMeetingParts {
+  readonly clock: string;
+  readonly days: string | null;
+  readonly suffix: string | null;
+}
+
+/** Splits a meeting into parts so the clock range can stay on one line. */
+export function formatMeetingParts({
+  days,
+  end,
+  isOnline,
+  start,
+}: Meeting): FormattedMeetingParts {
   if (start === null) {
     if (days.length > 0) {
-      return `${formatDays(days)} · Time not set`;
+      return { clock: "Time not set", days: formatDays(days), suffix: null };
     }
 
-    return isOnline ? "No set times" : "Time not set";
+    return {
+      clock: isOnline ? "No set times" : "Time not set",
+      days: null,
+      suffix: null,
+    };
   }
 
-  const time =
+  const clock =
     end === null
       ? formatTime(start)
       : `${formatTime(start)} – ${formatTime(end)}`;
 
-  return days.length === 0
-    ? `${time} · Days not set`
-    : `${formatDays(days)} · ${time}`;
+  return {
+    clock,
+    days: days.length > 0 ? formatDays(days) : null,
+    suffix: days.length === 0 ? "Days not set" : null,
+  };
+}
+
+/** Says what is known, since Acadia often fills in only half of it. */
+export function formatMeeting(meeting: Meeting) {
+  const { clock, days, suffix } = formatMeetingParts(meeting);
+
+  if (days !== null) {
+    return `${days} · ${clock}`;
+  }
+
+  return suffix === null ? clock : `${clock} · ${suffix}`;
 }
 
 export function formatPlace({ isOnline, location }: Meeting) {
@@ -51,19 +79,26 @@ export function formatPlace({ isOnline, location }: Meeting) {
 
 /** One line per time. Two rooms at the same time share a line. */
 export function groupMeetings(meetings: readonly Meeting[]) {
-  const places = new Map<string, string[]>();
+  const grouped = new Map<
+    string,
+    { readonly parts: FormattedMeetingParts; readonly rooms: string[] }
+  >();
 
   for (const meeting of meetings) {
+    const parts = formatMeetingParts(meeting);
     const time = formatMeeting(meeting);
     const place = formatPlace(meeting);
-    const known = places.get(time) ?? [];
+    const existing = grouped.get(time);
 
-    if (!known.includes(place)) {
-      places.set(time, [...known, place]);
+    if (existing === undefined) {
+      grouped.set(time, { parts, rooms: [place] });
+    } else if (!existing.rooms.includes(place)) {
+      existing.rooms.push(place);
     }
   }
 
-  return [...places].map(([time, rooms]) => ({
+  return [...grouped].map(([time, { parts, rooms }]) => ({
+    ...parts,
     place: rooms.join(", "),
     time,
   }));

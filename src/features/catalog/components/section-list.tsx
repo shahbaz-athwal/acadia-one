@@ -92,12 +92,20 @@ const SectionRow = ({
 
   return (
     <li className="flex items-center gap-3 py-2.5 in-data-[slot=detail-drawer-mobile]:@max-md:flex-col in-data-[slot=detail-drawer-mobile]:@max-md:items-stretch in-data-[slot=detail-drawer-mobile]:@max-md:gap-2.5">
-      <div className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 text-sm @md:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] @2xl:grid-cols-[7rem_1fr_1fr_9rem]">
-        <span className="font-medium">{section.sectionCode}</span>
-        <span className="flex flex-col">
-          {times.map(({ place, time }) => (
+      <div className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 text-sm @md:grid-cols-[4.5rem_minmax(0,1.2fr)_minmax(0,1fr)] @md:grid-rows-[auto_1fr] @2xl:grid-cols-[7rem_1fr_1fr_9rem] @2xl:grid-rows-none">
+        <span className="font-medium @md:row-span-2 @2xl:row-span-1">
+          {section.sectionCode}
+        </span>
+        <span className="flex flex-col @md:col-start-2 @md:row-start-1 @2xl:col-auto @2xl:row-auto">
+          {times.map(({ clock, days, place, suffix, time }) => (
             <span key={time}>
-              {time}
+              {days === null ? null : (
+                <span className="whitespace-nowrap">{days} · </span>
+              )}
+              <span className="whitespace-nowrap">{clock}</span>
+              {suffix === null ? null : (
+                <span className="whitespace-nowrap"> · {suffix}</span>
+              )}
               {onlyTime ? null : (
                 <span className="text-muted-foreground block text-xs">
                   {place}
@@ -111,7 +119,7 @@ const SectionRow = ({
             </span>
           ) : null}
         </span>
-        <span className="text-muted-foreground min-w-0">
+        <span className="text-muted-foreground min-w-0 @md:col-start-3 @md:row-span-2 @md:row-start-1 @2xl:col-auto @2xl:row-auto">
           {section.professors.length === 0
             ? "Instructor not set"
             : section.professors.map(({ id, name }, index) => (
@@ -131,7 +139,7 @@ const SectionRow = ({
         </span>
         {isPast ? null : (
           <SeatCount
-            className="@md:col-span-2 @md:col-start-2 @2xl:col-auto"
+            className="@md:col-start-2 @md:row-start-2 @2xl:col-auto @2xl:row-auto"
             section={section}
           />
         )}
@@ -148,7 +156,7 @@ const SectionRow = ({
               isAdded ? `Remove ${label} from schedule` : `Add ${label}`
             }
             className={cn(
-              "w-22 in-data-[slot=detail-drawer-mobile]:@max-md:flex-1",
+              "w-22 whitespace-nowrap in-data-[slot=detail-drawer-mobile]:@max-md:flex-1",
               isAdded && "text-success-foreground"
             )}
             disabled={pendingId === section.id}
@@ -161,6 +169,7 @@ const SectionRow = ({
             }}
             size="sm"
             variant="outline"
+            data-detail-section-action=""
           >
             {icon}
             {isAdded ? "Added" : "Add"}

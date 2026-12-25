@@ -117,7 +117,7 @@ const SingleSectionFooter = ({
             isAdded ? `Remove ${label} from schedule` : `Add ${label}`
           }
           className={cn(
-            "h-11 min-w-28 px-4",
+            "h-11 min-w-24 px-3 text-sm [&_svg:not([class*='size-'])]:size-4",
             isAdded && "text-success-foreground"
           )}
           disabled={isPending}
@@ -151,7 +151,7 @@ const MultiSectionFooter = ({
 
   return (
     <div
-      className="bg-popover/95 flex shrink-0 items-center justify-between gap-3 border-t py-2.5 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] pb-[max(--spacing(2.5),env(safe-area-inset-bottom))] backdrop-blur-sm [@media(max-height:480px)]:hidden"
+      className="bg-popover/95 flex shrink-0 items-center justify-between gap-2 border-t py-2.5 ps-[max(1rem,env(safe-area-inset-left))] pe-[max(1rem,env(safe-area-inset-right))] pb-[max(--spacing(2.5),env(safe-area-inset-bottom))] backdrop-blur-sm [@media(max-height:480px)]:hidden"
       data-slot="detail-drawer-mobile-footer"
     >
       <div className="min-w-0 flex-1 text-sm">
@@ -161,13 +161,11 @@ const MultiSectionFooter = ({
             : `${totalOpen} sections`}
         </p>
         <p className="text-muted-foreground truncate text-xs">
-          {hasAdded
-            ? `${totalOpen} open sections`
-            : "Pick a time to add to your schedule"}
+          {hasAdded ? `${totalOpen} open sections` : "Pick a section to add"}
         </p>
       </div>
       <Button
-        className="h-11 shrink-0 px-4"
+        className="h-11 shrink-0 px-3 text-sm [&_svg:not([class*='size-'])]:size-4"
         onClick={onJumpToSections}
         variant={hasAdded ? "outline" : "default"}
       >
