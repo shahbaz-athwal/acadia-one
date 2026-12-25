@@ -72,8 +72,10 @@ export const AccountGuard = ({ children }: { children: ReactNode }) => {
 
     shownStudent.current = student;
 
-    // Anything other than signing in on a page that was signed out.
-    if (previous !== null && previous !== student) {
+    // Anything other than signing in on a page that was signed out. Not while
+    // leaving already: telling the other tabs again would make the one that
+    // signed out reload instead of going to its next page.
+    if (!isLeaving && previous !== null && previous !== student) {
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- as below.
       channel.current?.postMessage("left");
       wipe();
