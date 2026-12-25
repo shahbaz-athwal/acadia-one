@@ -18,6 +18,7 @@ import { SERVICE_LOGIN, STUDENT } from "../test/fake-portal/student";
 
 const SECRET_BYTES = 32;
 const START_TIMEOUT_MS = 60_000;
+const POLL_TIMEOUT_MS = 5000;
 const root = nodePath.join(import.meta.dir, "..");
 const source = nodePath.join(root, "local.db");
 
@@ -101,7 +102,11 @@ async function isAppReady() {
   while (Date.now() < deadline && app.exitCode === null) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- polling until it is up.
-      const response = await fetch(`${appUrl}/courses`);
+      const response = await fetch(`${appUrl}/courses`, {
+        // Vite tests the port with a throwaway server that never answers, and
+        // it waits for our connection to close before it starts for real.
+        signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+      });
 
       if (response.ok) {
         return true;
