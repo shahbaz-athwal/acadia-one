@@ -1,29 +1,33 @@
 "use client";
 
 import { Fieldset as FieldsetPrimitive } from "@base-ui/react/fieldset";
+import type React from "react";
 
 import { cn } from "@/lib/utils";
 
-function Fieldset({ className, ...props }: FieldsetPrimitive.Root.Props) {
+export function Fieldset({
+  className,
+  ...props
+}: FieldsetPrimitive.Root.Props): React.ReactElement {
   return (
     <FieldsetPrimitive.Root
-      className={cn("flex w-full max-w-64 flex-col gap-6", className)}
+      className={className}
       data-slot="fieldset"
       {...props}
     />
   );
 }
-function FieldsetLegend({
+export function FieldsetLegend({
   className,
   ...props
-}: FieldsetPrimitive.Legend.Props) {
+}: FieldsetPrimitive.Legend.Props): React.ReactElement {
   return (
     <FieldsetPrimitive.Legend
-      className={cn("font-semibold", className)}
+      className={cn("text-foreground font-semibold", className)}
       data-slot="fieldset-legend"
       {...props}
     />
   );
 }
 
-export { Fieldset, FieldsetLegend };
+export { FieldsetPrimitive };
