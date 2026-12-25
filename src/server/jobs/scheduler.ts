@@ -85,7 +85,9 @@ export function startScheduler() {
     isBusy = false;
   };
 
+  // Without unref() the timer keeps a stopped server alive, and a deploy would
+  // leave the old one running its jobs next to the new one.
   setInterval(() => {
     void tick();
-  }, TICK_MS);
+  }, TICK_MS).unref();
 }

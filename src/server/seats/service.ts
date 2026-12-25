@@ -265,6 +265,37 @@ function watchedCourses(database: Database) {
 }
 
 /**
+ * Alerts for a finished or archived term, or a withdrawn section, can never
+ * fire. They have no off button either, and would hold on to their places at the
+ * front of every round.
+ */
+function dropDeadWatches(database: Database, now: Date) {
+  const { sectionsById } = getCatalog(database);
+
+  // An empty catalog means nothing has been imported, not that all is withdrawn.
+  if (sectionsById.size === 0) {
+    return;
+  }
+
+  const ended = new Set(endedTerms(database, now));
+  const dead = database
+    .selectDistinct({ id: seatWatches.sectionId })
+    .from(seatWatches)
+    .all()
+    .map(({ id }) => id)
+    .filter((id) => {
+      const section = sectionsById.get(id);
+
+      return !section || ended.has(section.termCode);
+    });
+
+  database
+    .delete(seatWatches)
+    .where(inArray(seatWatches.sectionId, dead))
+    .run();
+}
+
+/**
  * One round. Anybody can start alerts without an account, and with a fresh
  * allowance each time, so most places go to students who have signed in.
  */
@@ -273,11 +304,7 @@ export async function checkWatchedSeats(
   check: (courseId: CourseId) => Promise<unknown>,
   now: Date = new Date()
 ) {
-  // Alerts for a finished term can never fire, and its page has no off button.
-  database
-    .delete(seatWatches)
-    .where(inArray(seatWatches.termCode, endedTerms(database, now)))
-    .run();
+  dropDeadWatches(database, now);
 
   const watched = watchedCourses(database);
   const forStudents = watched

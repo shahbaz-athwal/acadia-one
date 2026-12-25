@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { CourseId } from "@/db/schema";
 import type { Meeting, TermView } from "@/features/catalog/types";
+import { halifaxMidnight } from "@/lib/halifax";
 
 import { sectionId } from "../../../test/fixtures";
 import { buildCalendar } from "./calendar-file";
@@ -124,4 +125,13 @@ test("long lines are folded at 75 bytes and unfold to the same text", () => {
   }
 
   expect(calendar.replaceAll("\r\n ", "")).toContain(`LOCATION:${location}`);
+});
+
+test("a day typed in by an admin is stored the way Acadia dates its terms", () => {
+  expect(halifaxMidnight("2026-12-20")).toEqual(
+    new Date("2026-12-20T04:00:00Z")
+  );
+  expect(halifaxMidnight("2027-04-21")).toEqual(
+    new Date("2027-04-21T03:00:00Z")
+  );
 });

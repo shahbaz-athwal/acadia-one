@@ -154,3 +154,25 @@ test("all visitors together stay within one overall limit", async () => {
   await openEveryCourse(checker);
   expect(sent()).toBe(60);
 });
+
+test("busy course pages do not hold up seat alerts", async () => {
+  const getSectionDetails = mock((_courseId: CourseId) => okAsync([]));
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const extractor = { getSectionDetails } as unknown as AcadiaExtractor;
+  const checker = new SeatChecker({
+    openSession: async () =>
+      await Promise.resolve({ extractor, status: "ready" } as const),
+    status: "automatic",
+  });
+  const visitors = Array.from(
+    { length: 40 },
+    async (_, index) => await checker.check(database, courseId(index))
+  );
+  const alert = checker.check(database, courseId(70), "alerts");
+
+  await Promise.all(visitors);
+  expect(await alert).toBe(true);
+  expect(getSectionDetails.mock.calls.map(([id]) => id)).toContain(
+    courseId(70)
+  );
+});

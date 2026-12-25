@@ -7,12 +7,14 @@ import {
   test,
 } from "bun:test";
 
+import { eq } from "drizzle-orm";
 import { okAsync } from "neverthrow";
 
 import type { Database } from "@/db";
+import { seatWatches, terms } from "@/db/schema";
 import type { CourseId, ProfileId } from "@/db/schema";
 import type { AcadiaSection } from "@/server/acadia/endpoints/section-details/schema";
-import { getCatalog } from "@/server/catalog/index-data";
+import { getCatalog, invalidateCatalog } from "@/server/catalog/index-data";
 import { createAnonymousVisitor } from "@/server/visitor/profiles";
 
 import {
@@ -72,7 +74,10 @@ beforeEach(() => {
   // During the fixture's Winter 2027 term.
   setSystemTime(new Date("2027-02-01T12:00:00Z"));
   database = createDatabaseFixture();
-  seedCatalog(database, [{ available: 0, course: "COMP-1113", id: "a1" }]);
+  seedCatalog(database, [
+    { available: 0, course: "COMP-1113", id: "a1" },
+    { available: 0, course: "COMP-2113", id: "b1", term: "2026FA" },
+  ]);
   ({ profileId } = createAnonymousVisitor(database));
 });
 
@@ -128,4 +133,22 @@ test("a finished term is never asked about again", async () => {
   setSystemTime(new Date("2027-06-01T12:00:00Z"));
   await checkWatchedSeats(database, check);
   expect(check).toHaveBeenCalledTimes(1);
+});
+
+test("watches in an archived term do not keep their place in the line", async () => {
+  const check = mock(async () => {
+    await Promise.resolve();
+  });
+
+  toggleSeatWatch(database, profileId, sectionId("a1"));
+  database
+    .update(terms)
+    .set({ archivedAt: new Date() })
+    .where(eq(terms.termCode, "2027WI"))
+    .run();
+  invalidateCatalog(database);
+  await checkWatchedSeats(database, check);
+
+  expect(check).not.toHaveBeenCalled();
+  expect(database.select().from(seatWatches).all()).toEqual([]);
 });

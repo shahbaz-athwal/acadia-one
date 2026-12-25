@@ -13,6 +13,8 @@ export type SignInOutcome =
   /** Too many failed tries over all accounts. Not about this student. */
   | { readonly status: "busy"; readonly minutes: number }
   | { readonly status: "portal_unreachable" }
+  /** Signed out, or data deleted, before the sign-in was finished. */
+  | { readonly status: "interrupted" }
   | { readonly status: "unavailable" };
 
 const inMinutes = (minutes: number) =>
@@ -44,6 +46,9 @@ export function describeSignInFailure(
     }
     case "busy": {
       return `Sign-in is busy right now. Try again in ${inMinutes(outcome.minutes)}.`;
+    }
+    case "interrupted": {
+      return "You were signed out while this was loading. Sign in again to continue.";
     }
     case "portal_unreachable": {
       return "Self-Service isn't responding right now. Try again in a few minutes.";

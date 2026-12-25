@@ -96,7 +96,8 @@ export class SeatChecker {
       return await pending;
     }
 
-    if (this.queue.length("portal") >= MAX_WAITING) {
+    // Alerts go one at a time, so they can always join the line.
+    if (purpose === "visitor" && this.queue.length("portal") >= MAX_WAITING) {
       return false;
     }
 

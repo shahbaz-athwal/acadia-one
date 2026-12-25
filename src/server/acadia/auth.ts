@@ -13,7 +13,7 @@ export type { AcadiaAuthError } from "./errors";
 
 const ACADIA_SELF_SERVICE_TITLE = "Acadia University Self-Service";
 const ACADIA_SIGN_IN_TITLE = "Sign In - Acadia University Self-Service";
-const FOLLOW_AUTH_REDIRECT_OPERATION = "authentication.follow_redirect";
+export const FOLLOW_AUTH_REDIRECT_OPERATION = "authentication.follow_redirect";
 const SUBMIT_CREDENTIALS_OPERATION = "authentication.submit_credentials";
 
 type AcadiaHtmlResponse = FetchResponse<string>;

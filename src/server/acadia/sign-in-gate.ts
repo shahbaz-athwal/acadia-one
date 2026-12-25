@@ -1,6 +1,9 @@
 import { KeyedQueue } from "@/server/keyed-queue";
 
-import { authenticateAcadiaStudent } from "./auth";
+import {
+  authenticateAcadiaStudent,
+  FOLLOW_AUTH_REDIRECT_OPERATION,
+} from "./auth";
 import type { AcadiaAuthError } from "./errors";
 
 const MINUTE_MS = 60 * 1000;
@@ -20,7 +23,8 @@ const QUIET_MS = 30 * MINUTE_MS;
  */
 const FAILURES_ALLOWED = {
   new_browser: 2,
-  remembered: 2,
+  /** Copies on several devices can be equally stale, so never a second one. */
+  remembered: 1,
   server: 2,
   signed_in_browser: 3,
 } as const;
@@ -32,6 +36,7 @@ const MAX_SHARED = 60;
 const MAX_PER_ADDRESS = 20;
 const MAX_WAITING = 5;
 
+const HTTP_SERVER_ERROR = 500;
 const HTTP_UNAVAILABLE = 503;
 
 export interface AcadiaLogin {
@@ -44,7 +49,7 @@ export type SignInAttempt =
   | { readonly status: "rejected"; readonly triesLeft: number }
   /** No clear answer, so Acadia may have counted it as a wrong password. */
   | { readonly status: "unclear" }
-  /** Acadia never looked at the password. */
+  /** Acadia is in trouble, and this cannot count as a wrong password. */
   | { readonly status: "unavailable" }
   /** Refused here, to keep Acadia from locking this account. */
   | { readonly status: "paused"; readonly minutes: number }
@@ -52,6 +57,11 @@ export type SignInAttempt =
   | { readonly status: "busy"; readonly minutes: number }
   /** `takeLogin` had nothing to send by the time its turn came. */
   | { readonly status: "withdrawn" };
+
+interface SharedTry {
+  readonly address: string | null;
+  readonly at: number;
+}
 
 interface AttemptInput {
   /** Where the browser connects from. Only used for `new_browser`. */
@@ -80,11 +90,25 @@ export function normalizeUsername(username: string): string | null {
   return /^[a-z\d._-]{1,40}$/u.test(name) ? name : null;
 }
 
-function wasNeverRead(error: AcadiaAuthError) {
+/** Whether this cannot have counted as a wrong password at Acadia. */
+function isNoFailedTry(error: AcadiaAuthError) {
+  const status =
+    error.type === "unexpected_auth_response"
+      ? (error.details?.status ?? null)
+      : null;
+
+  // Acadia only redirects after accepting the password. What broke is the page
+  // behind it.
+  if (error.operation === FOLLOW_AUTH_REDIRECT_OPERATION) {
+    return (
+      error.type === "network_failure" ||
+      (status !== null && status >= HTTP_SERVER_ERROR)
+    );
+  }
+
   return (
     (error.type === "network_failure" && error.neverSent === true) ||
-    (error.type === "unexpected_auth_response" &&
-      error.details?.status === HTTP_UNAVAILABLE)
+    status === HTTP_UNAVAILABLE
   );
 }
 
@@ -106,8 +130,7 @@ export class SignInGate {
     { count: number; lastAt: number }
   >();
   private readonly queue = new KeyedQueue();
-  private shared: { readonly address: string | null; readonly at: number }[] =
-    [];
+  private shared: SharedTry[] = [];
 
   constructor(
     authenticate: typeof authenticateAcadiaStudent = authenticateAcadiaStudent
@@ -171,13 +194,15 @@ export class SignInGate {
     const result = await this.authenticate(login.username, login.password);
 
     if (result.isOk()) {
-      this.shared = this.shared.filter((other) => other !== entry);
+      this.forgetShared(entry);
       this.failures.delete(student);
 
       return { cookies: result.value, status: "accepted" };
     }
 
-    if (wasNeverRead(result.error)) {
+    if (isNoFailedTry(result.error)) {
+      this.forgetShared(entry);
+
       return { status: "unavailable" };
     }
 
@@ -191,6 +216,10 @@ export class SignInGate {
           triesLeft: Math.max(0, FAILURES_ALLOWED[from] - count),
         }
       : { status: "unclear" };
+  }
+
+  private forgetShared(entry: SharedTry) {
+    this.shared = this.shared.filter((other) => other !== entry);
   }
 
   private recentFailures(student: string) {
@@ -211,8 +240,9 @@ export class SignInGate {
 
     this.shared = this.shared.filter(({ at }) => now - at < SHARED_WINDOW_MS);
 
+    // Unknown addresses count as one, or hiding it would avoid the limit.
     const sameAddress = this.shared.filter(
-      (entry) => address !== null && entry.address === address
+      (entry) => entry.address === address
     );
     const oldest =
       this.shared.length >= MAX_SHARED

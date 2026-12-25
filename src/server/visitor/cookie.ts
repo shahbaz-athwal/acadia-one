@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-start/server";
 
 import type { Database } from "@/db";
+import { nonBlank } from "@/lib/text";
 
 import { createAnonymousVisitor, findVisitor, SESSION_DAYS } from "./profiles";
 import type { Visitor } from "./profiles";
@@ -54,12 +55,17 @@ export function requireVisitor(database: Database): Visitor {
 
 /**
  * Where the request came from, for limits only; it is never stored or logged.
- * The last entry is the one our own proxy added. Anything before it is whatever
- * the browser claimed.
+ *
+ * A browser can write anything in `X-Forwarded-For`, and each proxy adds one
+ * entry at the end. So it is only read when `TRUSTED_PROXIES` says how many
+ * proxies of ours are in front, and only the entry the first of them added.
  */
 export function getVisitorAddress(): string | null {
+  const proxies = Number(process.env.TRUSTED_PROXIES ?? "");
   const forwarded =
-    getRequestHeader("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
+    Number.isInteger(proxies) && proxies > 0
+      ? getRequestHeader("x-forwarded-for")?.split(",").at(-proxies)?.trim()
+      : undefined;
 
-  return forwarded === "" ? (getRequestIP() ?? null) : forwarded;
+  return nonBlank(forwarded) ?? getRequestIP() ?? null;
 }

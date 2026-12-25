@@ -186,6 +186,73 @@ interface SignInInput extends Login {
   readonly remember: boolean;
 }
 
+/** Acadia accepted the password. Reads the record and starts the session. */
+async function finishSignIn(
+  database: Database,
+  {
+    access,
+    current,
+    key,
+    login,
+    remember,
+  }: {
+    readonly access: PortalAccess;
+    readonly current: Visitor | null;
+    readonly key: string;
+    readonly login: Login;
+    readonly remember: boolean;
+  }
+): Promise<{ outcome: SignInOutcome; visitor: Visitor | null }> {
+  const fetched = await fetchStudentRecord(access);
+  const record = fetched.unwrapOr(null);
+  // Read again: reading the record takes a while.
+  const stillHere = current && findVisitor(database, current.token);
+
+  // They signed out or deleted everything meanwhile, here or on another device.
+  // Going on would bring back what they were just told is gone.
+  if (current?.isSignedIn === true && !stillHere) {
+    return { outcome: { status: "interrupted" }, visitor: null };
+  }
+
+  const visitor = signInVisitor(database, {
+    current: stillHere,
+    displayName: record?.firstName ?? null,
+    key,
+  });
+
+  if (current) {
+    forgetPortalSession(current.tokenHash);
+  }
+
+  rememberPortalSession(visitor.tokenHash, access);
+
+  if (record) {
+    saveStudentRecord(database, visitor, record);
+  }
+
+  if (remember) {
+    const now = new Date();
+
+    database
+      .insert(rememberedLogins)
+      .values({
+        createdAt: now,
+        lastUsedAt: now,
+        sealed: seal(login, {
+          purpose: "remembered-login",
+          token: visitor.token,
+        }),
+        tokenHash: visitor.tokenHash,
+      })
+      .run();
+  }
+
+  return {
+    outcome: { recordFailed: record === null, status: "signed_in" },
+    visitor,
+  };
+}
+
 export async function signInStudent(
   database: Database,
   { address, current, password, remember, username: typed }: SignInInput,
@@ -247,50 +314,16 @@ export async function signInStudent(
     }
   }
 
-  const access: PortalAccess = {
-    extractor: services.createExtractor(attempt.cookies),
-    studentId: toStudentId(username),
-  };
-  const fetched = await fetchStudentRecord(access);
-  const record = fetched.unwrapOr(null);
-  const visitor = signInVisitor(database, {
-    // Read again: another tab may have signed out or deleted everything.
-    current: current && findVisitor(database, current.token),
-    displayName: record?.firstName ?? null,
+  return await finishSignIn(database, {
+    access: {
+      extractor: services.createExtractor(attempt.cookies),
+      studentId: toStudentId(username),
+    },
+    current,
     key,
+    login: { password, username },
+    remember,
   });
-
-  if (current) {
-    forgetPortalSession(current.tokenHash);
-  }
-
-  rememberPortalSession(visitor.tokenHash, access);
-
-  if (record) {
-    saveStudentRecord(database, visitor, record);
-  }
-
-  if (remember) {
-    const now = new Date();
-
-    database
-      .insert(rememberedLogins)
-      .values({
-        createdAt: now,
-        lastUsedAt: now,
-        sealed: seal(
-          { password, username },
-          { purpose: "remembered-login", token: visitor.token }
-        ),
-        tokenHash: visitor.tokenHash,
-      })
-      .run();
-  }
-
-  return {
-    outcome: { recordFailed: record === null, status: "signed_in" },
-    visitor,
-  };
 }
 
 export function forgetRememberedLogin(database: Database, visitor: Visitor) {

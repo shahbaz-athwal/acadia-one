@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
 import { getDatabase } from "@/db";
+import { halifaxMidnight } from "@/lib/halifax";
 import { adminMiddleware } from "@/server/admin/middleware";
 import {
   createAdminTerm,
@@ -49,8 +50,8 @@ export const createTerm = createServerFn({ method: "POST" })
     })
   )
   .handler(async ({ data }) => {
-    const startDate = new Date(`${data.startDate}T00:00:00.000Z`);
-    const endDate = new Date(`${data.endDate}T00:00:00.000Z`);
+    const startDate = halifaxMidnight(data.startDate);
+    const endDate = halifaxMidnight(data.endDate);
 
     if (endDate.getTime() < startDate.getTime()) {
       throw new Error("The end date must not be before the start date.");

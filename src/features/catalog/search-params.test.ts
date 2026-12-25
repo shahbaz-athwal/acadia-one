@@ -25,6 +25,20 @@ describe("course links", () => {
     expect(rewrite(rewritten)).toBe(rewritten);
   });
 
+  test("ignore blank filters instead of reading them as zero", () => {
+    expect(rewrite("?to=&from=%20&days=1,%20,3&level=%20")).toBe("?days=1,3");
+  });
+
+  test("cannot make the server compare against endless lists", () => {
+    const { dept, q } = CourseSearchSchema.parse({
+      dept: "COMP,".repeat(300),
+      q: "x".repeat(500),
+    });
+
+    expect(dept).toHaveLength(40);
+    expect(q).toBeUndefined();
+  });
+
   test("keep every chosen filter", () => {
     expect(rewrite("?dept=COMP,MATH&level=1000,2000")).toBe(
       "?dept=COMP,MATH&level=1000,2000"

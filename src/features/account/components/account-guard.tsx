@@ -74,6 +74,8 @@ export const AccountGuard = ({ children }: { children: ReactNode }) => {
 
     // Anything other than signing in on a page that was signed out.
     if (previous !== null && previous !== student) {
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- as below.
+      channel.current?.postMessage("left");
       wipe();
       globalThis.location.reload();
     }

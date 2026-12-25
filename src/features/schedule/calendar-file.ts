@@ -1,5 +1,10 @@
 import type { SectionView, TermView } from "@/features/catalog/types";
 import { formatPlace } from "@/lib/format";
+import {
+  fromHalifaxClock,
+  HALIFAX_TIME_ZONE as TIME_ZONE,
+  toHalifaxClock,
+} from "@/lib/halifax";
 
 import { sectionLabel } from "./rules";
 
@@ -8,7 +13,6 @@ const MINUTE_MS = 60 * 1000;
 const DAYS_PER_WEEK = 7;
 const MINUTES_PER_HOUR = 60;
 const ICAL_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-const TIME_ZONE = "America/Halifax";
 /** RFC 5545, 3.1: lines hold at most 75 bytes, not counting the line break. */
 const MAX_LINE_BYTES = 75;
 
@@ -73,32 +77,6 @@ function foldLine(line: string) {
   }
 
   return folded;
-}
-
-const halifaxClock = new Intl.DateTimeFormat("en-CA", {
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-  minute: "2-digit",
-  month: "2-digit",
-  timeZone: TIME_ZONE,
-  year: "numeric",
-});
-
-/** What a Halifax clock shows, held in the UTC fields of a date. */
-function toHalifaxClock(date: Date) {
-  const { day, hour, minute, month, year } = Object.fromEntries(
-    halifaxClock.formatToParts(date).map(({ type, value }) => [type, value])
-  );
-
-  return new Date(`${year}-${month}-${day}T${hour}:${minute}:00Z`);
-}
-
-/** The moment a Halifax clock shows this. Never used near a clock change. */
-function fromHalifaxClock(clock: Date) {
-  const offset = clock.getTime() - toHalifaxClock(clock).getTime();
-
-  return new Date(clock.getTime() + offset);
 }
 
 /** Midnight at the start of the Halifax day, as a clock date. */

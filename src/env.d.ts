@@ -24,5 +24,10 @@ declare namespace NodeJS {
     readonly DATABASE_URL?: string;
     /** Gemini key for `bun run rmp:match`. Unset disables model adjudication. */
     readonly GOOGLE_GENERATIVE_AI_API_KEY?: string;
+    /**
+     * How many proxies of ours are in front of the app, for sign-in limits per
+     * address. Unset means none, and then `X-Forwarded-For` is ignored.
+     */
+    readonly TRUSTED_PROXIES?: string;
   }
 }

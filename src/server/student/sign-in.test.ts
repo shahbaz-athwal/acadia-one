@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
 import { err, ok, okAsync, ResultAsync } from "neverthrow";
 import type { Result } from "neverthrow";
 
 import type { Database } from "@/db";
-import { rememberedLogins, studentRecords } from "@/db/schema";
+import { profiles, rememberedLogins, studentRecords } from "@/db/schema";
 import { acadiaFailure } from "@/server/acadia/errors";
 import type { AcadiaAuthError } from "@/server/acadia/errors";
 import type { AcadiaExtractor } from "@/server/acadia/extractor";
@@ -294,11 +295,15 @@ test("a stale password on several devices is also sent only once", async () => {
     forgetPortalSession(visitor?.tokenHash ?? "");
   }
 
-  // All three last worked at the same moment, whichever second that was in.
-  database
-    .update(rememberedLogins)
-    .set({ lastUsedAt: new Date(0) })
-    .run();
+  // Each copy last worked at another time, so none is known to be as old.
+  for (const [index, visitor] of devices.entries()) {
+    database
+      .update(rememberedLogins)
+      .set({ lastUsedAt: new Date(index * 60_000) })
+      .where(eq(rememberedLogins.tokenHash, visitor?.tokenHash ?? ""))
+      .run();
+  }
+
   accepted = "new password";
   authenticate.mockClear();
   await Promise.all(
@@ -307,6 +312,41 @@ test("a stale password on several devices is also sent only once", async () => {
     )
   );
   expect(authenticate).toHaveBeenCalledTimes(1);
+});
+
+test("a remembered password is out of the database while it is being tried", async () => {
+  const { visitor } = await signIn(PASSWORD, true);
+  const stored = () => database.select().from(rememberedLogins).get()?.sealed;
+  const sealed = stored();
+
+  forgetPortalSession(visitor?.tokenHash ?? "");
+
+  const opening = openPortal(database, visitor, services);
+
+  await Bun.sleep(1);
+  // If the server stopped now, nothing would be left to send again.
+  expect(stored()).toBe("");
+  await opening;
+  expect(stored()).toBe(sealed);
+});
+
+test("deleting everything during a sign-in does not bring it back", async () => {
+  const { visitor } = await signIn();
+  const again = signIn(PASSWORD, true, visitor);
+
+  await Bun.sleep(1);
+
+  if (visitor) {
+    deleteStudentData(database, visitor.profileId);
+  }
+
+  expect(await again).toEqual({
+    outcome: { status: "interrupted" },
+    visitor: null,
+  });
+  expect(database.select().from(profiles).all()).toEqual([]);
+  expect(database.select().from(rememberedLogins).all()).toEqual([]);
+  expect(database.select().from(studentRecords).all()).toEqual([]);
 });
 
 test("a stranger's failed tries leave the student's own browser one", async () => {

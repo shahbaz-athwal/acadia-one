@@ -17,6 +17,7 @@ const list = z
       ? value.map(String)
       : String(value).split(",", MAX_ITEMS)
     )
+      .map((item) => item.trim())
       .filter((item) => item !== "" && item.length <= MAX_VALUE)
       .slice(0, MAX_ITEMS)
   );
@@ -32,11 +33,15 @@ const numbers = list
   })
   .optional()
   .catch(UNSET);
-const minutes = z.coerce
-  .number()
-  .int()
-  .min(0)
-  .max(24 * 60)
+/** Blank means not set. As a number it would be 0, which is midnight. */
+const minutes = z
+  .union([z.number(), z.string().trim().min(1).transform(Number)])
+  .pipe(
+    z
+      .int()
+      .min(0)
+      .max(24 * 60)
+  )
   .optional()
   .catch(UNSET);
 const text = (maximum: number) =>

@@ -7,9 +7,11 @@ import {
   test,
 } from "bun:test";
 
-import { err, ResultAsync } from "neverthrow";
+import { err, errAsync, ResultAsync } from "neverthrow";
 
+import { FOLLOW_AUTH_REDIRECT_OPERATION } from "./auth";
 import { acadiaFailure } from "./errors";
+import type { AcadiaAuthError } from "./errors";
 import { normalizeUsername, SignInGate } from "./sign-in-gate";
 
 const MINUTE_MS = 60_000;
@@ -132,4 +134,39 @@ test("guessing over many usernames is limited per address and overall", async ()
   expect(await guess("200000000s", "192.0.2.5")).toMatchObject({
     status: "rejected",
   });
+});
+
+test.each<[string, AcadiaAuthError]>([
+  [
+    "a maintenance page",
+    acadiaFailure("auth", {
+      details: { status: 503 },
+      message: "",
+      type: "unexpected_auth_response",
+    }),
+  ],
+  [
+    "an error after the password was accepted",
+    acadiaFailure(FOLLOW_AUTH_REDIRECT_OPERATION, {
+      message: "",
+      type: "network_failure",
+    }),
+  ],
+])("%s uses up nobody's tries", async (_name, failure) => {
+  const outage = new SignInGate(() => errAsync(failure));
+
+  // More, one after another, than one address or everybody together may fail.
+  for (let index = 0; index < 80; index += 1) {
+    const username = `${index}s`;
+
+    // oxlint-disable-next-line no-await-in-loop
+    const { status } = await outage.attempt({
+      address: "192.0.2.1",
+      from: "new_browser",
+      takeLogin: () => ({ password: "right", username }),
+      username,
+    });
+
+    expect(status).toBe("unavailable");
+  }
 });
