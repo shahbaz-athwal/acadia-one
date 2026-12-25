@@ -93,7 +93,7 @@ export const Requirements = ({
   );
 
   return (
-    <section>
+    <section className="@container">
       <h2 className="text-lg font-semibold">Requirements</h2>
       {rows.length === 0 ? (
         <p className="text-muted-foreground mt-2 text-sm">None listed.</p>
@@ -101,7 +101,7 @@ export const Requirements = ({
         <dl className="mt-2 flex flex-col gap-3 text-sm">
           {rows.map((row) => (
             <div
-              className="grid gap-x-4 gap-y-0.5 sm:grid-cols-[12rem_1fr]"
+              className="grid gap-x-4 gap-y-0.5 @lg:grid-cols-[11rem_1fr] @2xl:grid-cols-[12rem_1fr]"
               key={row.label}
             >
               <dt className="text-muted-foreground">{row.label}</dt>

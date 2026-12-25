@@ -35,41 +35,43 @@ export const InstructorTable = ({
 }: {
   instructors: readonly InstructorComparison[];
 }) => (
-  <table className="w-full text-left text-sm">
-    <thead className="text-muted-foreground border-b">
-      <tr className="*:py-2 *:pr-3 *:font-medium">
-        <th scope="col">Name</th>
-        <th scope="col">This course</th>
-        <th scope="col">All courses</th>
-        <th scope="col">Take again</th>
-      </tr>
-    </thead>
-    <tbody className="divide-y">
-      {instructors.map((instructor) => (
-        <tr className="align-top *:py-2.5 *:pr-3" key={instructor.id}>
-          <th className="font-medium" scope="row">
-            <DetailLink
-              className="underline-offset-2 hover:underline"
-              target={{ id: instructor.id, kind: "professor" }}
-            >
-              {instructor.name}
-            </DetailLink>
-          </th>
-          <td>
-            <Score rating={instructor.inThisCourse} />
-          </td>
-          <td>
-            <Score rating={instructor.overall} />
-          </td>
-          <td className="tabular-nums">
-            {instructor.wouldTakeAgain === null ? (
-              <span className="text-muted-foreground">Unknown</span>
-            ) : (
-              `${instructor.wouldTakeAgain}%`
-            )}
-          </td>
+  <div className="overflow-x-auto">
+    <table className="w-full text-left text-sm">
+      <thead className="text-muted-foreground border-b">
+        <tr className="*:py-2 *:pr-3 *:font-medium">
+          <th scope="col">Name</th>
+          <th scope="col">This course</th>
+          <th scope="col">All courses</th>
+          <th scope="col">Take again</th>
         </tr>
-      ))}
-    </tbody>
-  </table>
+      </thead>
+      <tbody className="divide-y">
+        {instructors.map((instructor) => (
+          <tr className="align-top *:py-2.5 *:pr-3" key={instructor.id}>
+            <th className="font-medium" scope="row">
+              <DetailLink
+                className="underline-offset-2 hover:underline"
+                target={{ id: instructor.id, kind: "professor" }}
+              >
+                {instructor.name}
+              </DetailLink>
+            </th>
+            <td>
+              <Score rating={instructor.inThisCourse} />
+            </td>
+            <td>
+              <Score rating={instructor.overall} />
+            </td>
+            <td className="tabular-nums">
+              {instructor.wouldTakeAgain === null ? (
+                <span className="text-muted-foreground">Unknown</span>
+              ) : (
+                `${instructor.wouldTakeAgain}%`
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 );

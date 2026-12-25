@@ -18,7 +18,13 @@ import { cn } from "@/lib/utils";
 /** Newer than this needs no date next to it. */
 const SEATS_OLD_MS = 10 * 60 * 1000;
 
-export const SeatCount = ({ section }: { section: SectionView }) => {
+export const SeatCount = ({
+  className,
+  section,
+}: {
+  className?: string;
+  section: SectionView;
+}) => {
   const { seats } = section;
 
   if (!seats || seats.available === null) {
@@ -26,7 +32,7 @@ export const SeatCount = ({ section }: { section: SectionView }) => {
   }
 
   return (
-    <span className="flex flex-col">
+    <span className={cn("flex flex-col", className)}>
       {isFull(section) ? (
         <span className="text-destructive-foreground font-medium">
           Full
@@ -86,7 +92,7 @@ const SectionRow = ({
 
   return (
     <li className="flex items-center gap-3 py-2.5">
-      <div className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 text-sm sm:grid-cols-[7rem_1fr_1fr_9rem]">
+      <div className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 text-sm @md:grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] @2xl:grid-cols-[7rem_1fr_1fr_9rem]">
         <span className="font-medium">{section.sectionCode}</span>
         <span className="flex flex-col">
           {times.map(({ place, time }) => (
@@ -123,9 +129,14 @@ const SectionRow = ({
             <span className="block text-xs">{onlyTime.place}</span>
           ) : null}
         </span>
-        {isPast ? null : <SeatCount section={section} />}
+        {isPast ? null : (
+          <SeatCount
+            className="@md:col-span-2 @md:col-start-2 @2xl:col-auto"
+            section={section}
+          />
+        )}
       </div>
-      <div className="flex shrink-0 items-center justify-end gap-1 sm:w-31">
+      <div className="flex shrink-0 items-center justify-end gap-1 @md:w-31">
         {!isPast && isFull(section) ? (
           <LatePart>
             <WatchButton section={section} />
@@ -165,7 +176,7 @@ export const SectionList = ({
   isPast?: boolean;
   sections: readonly SectionView[];
 }) => (
-  <ul className="divide-y">
+  <ul className="@container divide-y">
     {sections.map((section) => (
       <SectionRow isPast={isPast} key={section.id} section={section} />
     ))}

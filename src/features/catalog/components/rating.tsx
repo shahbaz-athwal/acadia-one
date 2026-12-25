@@ -40,7 +40,7 @@ export const ReviewList = ({ reviews }: { reviews: readonly Review[] }) => {
 
   return (
     <>
-      <ul className="divide-y">
+      <ul className="@container divide-y">
         {shown.map((review) => (
           <li className="py-4 first:pt-0" key={review.id}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
@@ -54,7 +54,7 @@ export const ReviewList = ({ reviews }: { reviews: readonly Review[] }) => {
                   .filter((detail) => detail !== null)
                   .join(" · ")}
               </span>
-              <span className="text-muted-foreground sm:ml-auto">
+              <span className="text-muted-foreground @md:ml-auto">
                 {formatDate(review.postedAt)}
               </span>
             </div>
