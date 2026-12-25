@@ -1,4 +1,4 @@
-FROM oven/bun:1.3.12 AS deps
+FROM oven/bun:1.4.4 AS deps
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ FROM deps AS build
 COPY . .
 RUN bun run build
 
-FROM oven/bun:1.3.12 AS runtime
+FROM oven/bun:1.4.4 AS runtime
 
 WORKDIR /app
 

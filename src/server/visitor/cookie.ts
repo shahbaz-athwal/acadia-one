@@ -10,45 +10,89 @@ import type { Database } from "@/db";
 import { nonBlank } from "@/lib/text";
 
 import { createAnonymousVisitor, findVisitor, SESSION_DAYS } from "./profiles";
-import type { Visitor } from "./profiles";
+import type { IssuedVisitor, Visitor } from "./profiles";
 
 const COOKIE_NAME = "acadia_one_session";
 const DAY_SECONDS = 24 * 60 * 60;
 
-export function writeVisitorCookie(visitor: Visitor) {
-  setCookie(COOKIE_NAME, visitor.token, {
-    httpOnly: true,
-    maxAge: SESSION_DAYS * DAY_SECONDS,
-    path: "/",
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-  });
+export interface VisitorCookieOptions {
+  readonly httpOnly: true;
+  readonly maxAge?: number;
+  readonly path: "/";
+  readonly sameSite: "lax";
+  readonly secure: boolean;
 }
 
-export function clearVisitorCookie() {
-  deleteCookie(COOKIE_NAME, { path: "/" });
+export interface CookieStore {
+  readonly delete: (name: string, options: { readonly path: "/" }) => void;
+  readonly get: (name: string) => string | undefined;
+  readonly set: (
+    name: string,
+    value: string,
+    options: VisitorCookieOptions
+  ) => void;
+}
+
+const defaultCookies: CookieStore = {
+  delete: deleteCookie,
+  get: getCookie,
+  set: setCookie,
+};
+
+export function visitorCookieOptions(
+  visitor: Pick<IssuedVisitor, "isPersistent">,
+  isProduction: boolean = process.env.NODE_ENV === "production"
+): VisitorCookieOptions {
+  return {
+    httpOnly: true,
+    ...(visitor.isPersistent ? { maxAge: SESSION_DAYS * DAY_SECONDS } : {}),
+    path: "/",
+    sameSite: "lax",
+    secure: isProduction,
+  };
+}
+
+export function writeVisitorCookie(
+  visitor: Pick<IssuedVisitor, "isPersistent" | "token">,
+  cookies: Pick<CookieStore, "set"> = defaultCookies
+) {
+  cookies.set(COOKIE_NAME, visitor.token, visitorCookieOptions(visitor));
+}
+
+export function clearVisitorCookie(
+  cookies: Pick<CookieStore, "delete"> = defaultCookies
+) {
+  cookies.delete(COOKIE_NAME, { path: "/" });
 }
 
 /** For reads. Never creates a row, so crawlers do not fill the database. */
-export function getVisitor(database: Database): Visitor | null {
-  const token = getCookie(COOKIE_NAME);
+export function getVisitor(
+  database: Database,
+  cookies: Pick<CookieStore, "get"> = defaultCookies,
+  now: Date = new Date()
+): Visitor | null {
+  const token = cookies.get(COOKIE_NAME);
 
   return token === undefined || token === ""
     ? null
-    : findVisitor(database, token);
+    : findVisitor(database, token, now);
 }
 
 /** For the first write, which is when an anonymous profile becomes worth having. */
-export function requireVisitor(database: Database): Visitor {
-  const existing = getVisitor(database);
+export function requireVisitor(
+  database: Database,
+  cookies: Pick<CookieStore, "get" | "set"> = defaultCookies,
+  now: Date = new Date()
+): Visitor {
+  const existing = getVisitor(database, cookies, now);
 
   if (existing) {
     return existing;
   }
 
-  const visitor = createAnonymousVisitor(database);
+  const visitor = createAnonymousVisitor(database, now);
 
-  writeVisitorCookie(visitor);
+  writeVisitorCookie(visitor, cookies);
 
   return visitor;
 }

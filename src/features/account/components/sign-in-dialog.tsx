@@ -53,6 +53,7 @@ export const SignInProvider = ({ children }: { children: ReactNode }) => {
 
       setIsOpen(false);
       setPassword("");
+      setRemember(false);
       setUsername("");
       await queryClient.invalidateQueries();
 
@@ -82,6 +83,7 @@ export const SignInProvider = ({ children }: { children: ReactNode }) => {
         askToSignIn: (nextReason, onDone) => {
           signIn.reset();
           setPassword("");
+          setRemember(false);
           setReason(nextReason);
           setResume(() => onDone ?? null);
           setIsUsed(true);
@@ -118,6 +120,7 @@ export const SignInProvider = ({ children }: { children: ReactNode }) => {
               if (!open) {
                 // Somebody else may be the next to open this.
                 setPassword("");
+                setRemember(false);
                 setUsername("");
               }
             }}

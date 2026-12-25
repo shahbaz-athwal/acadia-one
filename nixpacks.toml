@@ -3,6 +3,15 @@ NODE_ENV = "production"
 HOST = "0.0.0.0"
 PORT = "3000"
 
+# Nixpacks has no NIXPACKS_BUN_VERSION variable and ignores the version in
+# packageManager for Bun, so pin a Nixpkgs revision that ships Bun 1.4.4.
+# Override nixPkgs and nixOverlays so Nixpacks does not pull the removed
+# nodejs_18 package or the Node npm overlay from that newer archive.
+[phases.setup]
+nixpkgsArchive = "80934a4ebc2360e58cc52992bfbd3ad9a85065a4"
+nixPkgs = ["bun"]
+nixOverlays = []
+
 [phases.install]
 cmds = ["bun install --frozen-lockfile"]
 

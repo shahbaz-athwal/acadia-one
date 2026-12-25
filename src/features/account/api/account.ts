@@ -126,8 +126,12 @@ export const forgetPasswordFn = createServerFn({ method: "POST" }).handler(
     const database = getDatabase();
     const visitor = getVisitor(database);
 
-    if (visitor) {
-      forgetRememberedLogin(database, visitor);
+    if (visitor?.isSignedIn === true) {
+      const shortened = forgetRememberedLogin(database, visitor);
+
+      if (shortened) {
+        writeVisitorCookie(shortened);
+      }
     }
   }
 );

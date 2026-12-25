@@ -5,7 +5,12 @@ import { err, ok, okAsync, ResultAsync } from "neverthrow";
 import type { Result } from "neverthrow";
 
 import type { Database } from "@/db";
-import { profiles, rememberedLogins, studentRecords } from "@/db/schema";
+import {
+  profiles,
+  rememberedLogins,
+  studentRecords,
+  visitorSessions,
+} from "@/db/schema";
 import { acadiaFailure } from "@/server/acadia/errors";
 import type { AcadiaAuthError } from "@/server/acadia/errors";
 import type { AcadiaExtractor } from "@/server/acadia/extractor";
@@ -15,12 +20,17 @@ import {
   createAnonymousVisitor,
   endVisitorSession,
   findVisitor,
+  purgeUnreachableData,
+  SESSION_DAYS,
+  SHORT_SESSION_HOURS,
 } from "@/server/visitor/profiles";
 
 import { createDatabaseFixture } from "../../../test/fixtures";
 import {
   deleteStudentData,
   forgetPortalSession,
+  forgetRememberedLogin,
+  hasPortalSession,
   hasRememberedLogin,
   openPortal,
   readStudentRecord,
@@ -382,7 +392,7 @@ test("deleting everything ends the student's sessions on other devices", async (
 
   // `phone` still counts as signed in here: a request that was already running.
   expect(await openPortal(database, phone, services)).toEqual({
-    reason: "session_expired",
+    reason: "signed_out",
     status: "sign_in",
   });
 });
@@ -433,4 +443,207 @@ test("sign-in is off until APP_SECRET is set", async () => {
   expect(outcome).toEqual({ status: "unavailable" });
   expect(authenticate).not.toHaveBeenCalled();
   process.env.APP_SECRET = secret;
+});
+
+test("sign-in durations follow remember choice and switching updates both session and password", async () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const DAY_MS = 24 * HOUR_MS;
+  let now = new Date("2027-02-01T10:00:00Z");
+  const timedServices = {
+    createExtractor: () => extractor,
+    gate: new SignInGate(authenticate),
+    now: () => now,
+  };
+
+  // Start from an anonymous visitor and sign in without remembering.
+  const anonymous = createAnonymousVisitor(database, now);
+  const short = await signInStudent(
+    database,
+    {
+      current: anonymous,
+      password: PASSWORD,
+      remember: false,
+      username: USERNAME,
+    },
+    timedServices
+  );
+
+  expect(short.visitor?.isPersistent).toBe(false);
+  expect(short.visitor?.expiresAt).toEqual(
+    new Date(now.getTime() + SHORT_SESSION_HOURS * HOUR_MS)
+  );
+  expect(short.visitor && hasRememberedLogin(database, short.visitor)).toBe(
+    false
+  );
+
+  // Switch the same browser to remembered.
+  now = new Date(now.getTime() + HOUR_MS);
+  const remembered = await signInStudent(
+    database,
+    {
+      current: short.visitor,
+      password: PASSWORD,
+      remember: true,
+      username: USERNAME,
+    },
+    timedServices
+  );
+
+  expect(remembered.visitor?.isPersistent).toBe(true);
+  expect(remembered.visitor?.expiresAt).toEqual(
+    new Date(now.getTime() + SESSION_DAYS * DAY_MS)
+  );
+  expect(
+    remembered.visitor && hasRememberedLogin(database, remembered.visitor)
+  ).toBe(true);
+  expect(
+    short.visitor && findVisitor(database, short.visitor.token, now)
+  ).toBeNull();
+
+  // Switch the same browser back to not remembered.
+  now = new Date(now.getTime() + HOUR_MS);
+  const shortAgain = await signInStudent(
+    database,
+    {
+      current: remembered.visitor,
+      password: PASSWORD,
+      remember: false,
+      username: USERNAME,
+    },
+    timedServices
+  );
+
+  expect(shortAgain.visitor?.isPersistent).toBe(false);
+  expect(shortAgain.visitor?.expiresAt).toEqual(
+    new Date(now.getTime() + SHORT_SESSION_HOURS * HOUR_MS)
+  );
+  expect(
+    shortAgain.visitor && hasRememberedLogin(database, shortAgain.visitor)
+  ).toBe(false);
+  expect(database.select().from(rememberedLogins).all()).toEqual([]);
+});
+
+test("forgetting the remembered password turns the session into the short kind", async () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const DAY_MS = 24 * HOUR_MS;
+  let now = new Date("2027-02-01T10:00:00Z");
+  const timedServices = {
+    createExtractor: () => extractor,
+    gate: new SignInGate(authenticate),
+    now: () => now,
+  };
+  const { visitor } = await signInStudent(
+    database,
+    { current: null, password: PASSWORD, remember: true, username: USERNAME },
+    timedServices
+  );
+
+  expect(visitor?.isPersistent).toBe(true);
+
+  now = new Date(now.getTime() + 3 * DAY_MS);
+  const shortened = visitor
+    ? forgetRememberedLogin(database, visitor, now)
+    : null;
+
+  expect(shortened?.isPersistent).toBe(false);
+  expect(shortened?.expiresAt).toEqual(
+    new Date(now.getTime() + SHORT_SESSION_HOURS * HOUR_MS)
+  );
+  expect(visitor && hasRememberedLogin(database, visitor)).toBe(false);
+  expect(visitor && findVisitor(database, visitor.token, now)).not.toBeNull();
+
+  // Expires 24 hours after forgetting.
+  now = new Date(now.getTime() + SHORT_SESSION_HOURS * HOUR_MS);
+  expect(visitor && findVisitor(database, visitor.token, now)).toBeNull();
+  expect(await openPortal(database, visitor, timedServices)).toEqual({
+    reason: "signed_out",
+    status: "sign_in",
+  });
+});
+
+test("a short session expires after 24 hours and drops its in-memory portal session", async () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  let now = new Date("2027-02-01T10:00:00Z");
+  const timedServices = {
+    createExtractor: () => extractor,
+    gate: new SignInGate(authenticate),
+    now: () => now,
+  };
+  const { visitor } = await signInStudent(
+    database,
+    { current: null, password: PASSWORD, remember: false, username: USERNAME },
+    timedServices
+  );
+
+  expect(visitor).not.toBeNull();
+
+  if (!visitor) {
+    return;
+  }
+
+  createSchedule(database, visitor.profileId, {
+    name: "Fall plan",
+    termCode: "2027FA",
+  });
+  expect(hasPortalSession(visitor.tokenHash)).toBe(true);
+
+  // Just before 24 hours, the session is still valid.
+  now = new Date(now.getTime() + 24 * HOUR_MS - 1000);
+  expect(findVisitor(database, visitor.token, now)).not.toBeNull();
+
+  // At 24 hours, both database lookup and portal access refuse it.
+  now = new Date(now.getTime() + 1000);
+  expect(findVisitor(database, visitor.token, now)).toBeNull();
+  expect(
+    await withPortal(
+      database,
+      visitor,
+      async () => await Promise.resolve(ok("should-not-run")),
+      timedServices
+    )
+  ).toEqual({
+    reason: "signed_out",
+    status: "sign_in",
+  });
+  expect(hasPortalSession(visitor.tokenHash)).toBe(false);
+
+  // Also check purgeUnreachableData cleans up an expired session and its in-memory portal entry.
+  const second = await signInStudent(
+    database,
+    { current: null, password: PASSWORD, remember: false, username: USERNAME },
+    timedServices
+  );
+
+  expect(second.visitor).not.toBeNull();
+  expect(second.visitor && hasPortalSession(second.visitor.tokenHash)).toBe(
+    true
+  );
+
+  now = new Date(now.getTime() + 24 * HOUR_MS);
+  purgeUnreachableData(database, now);
+  expect(second.visitor && hasPortalSession(second.visitor.tokenHash)).toBe(
+    false
+  );
+  expect(
+    database
+      .select()
+      .from(visitorSessions)
+      .where(eq(visitorSessions.tokenHash, second.visitor?.tokenHash ?? ""))
+      .get()
+  ).toBeUndefined();
+
+  // Signing in again restores the student's saved schedules.
+  const returned = await signInStudent(
+    database,
+    { current: null, password: PASSWORD, remember: false, username: USERNAME },
+    timedServices
+  );
+
+  expect(returned.visitor?.profileId).toBe(visitor.profileId);
+  expect(
+    returned.visitor &&
+      listSchedules(database, returned.visitor.profileId).map(
+        ({ name }) => name
+      )
+  ).toEqual(["Fall plan"]);
 });

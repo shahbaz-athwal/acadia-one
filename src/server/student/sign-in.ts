@@ -28,9 +28,12 @@ import {
 import {
   deleteProfile,
   findVisitor,
+  onVisitorSessionsRemoved,
+  shortenVisitorSession,
+  shortenVisitorSessionsByHash,
   signInVisitor,
 } from "@/server/visitor/profiles";
-import type { Visitor } from "@/server/visitor/profiles";
+import type { IssuedVisitor, Visitor } from "@/server/visitor/profiles";
 
 /** Self-Service signs idle users out after about 20 minutes. */
 const PORTAL_SESSION_MS = 15 * 60 * 1000;
@@ -54,6 +57,7 @@ type Login = z.infer<typeof LoginSchema>;
 export interface StudentServices {
   readonly createExtractor: (cookies: string) => AcadiaExtractor;
   readonly gate: SignInGate;
+  readonly now?: () => Date;
 }
 
 const defaultServices: StudentServices = {
@@ -61,33 +65,67 @@ const defaultServices: StudentServices = {
   gate: signInGate,
 };
 
+function currentTime(services: StudentServices): Date {
+  return services.now ? services.now() : new Date();
+}
+
 /** Usernames are the student number plus a letter, e.g. `100123456s`. */
 function toStudentId(username: string) {
   return username.replace(/[a-z]$/iu, "");
 }
 
-function rememberPortalSession(tokenHash: string, access: PortalAccess) {
-  const now = Date.now();
+function rememberPortalSession(
+  tokenHash: string,
+  access: PortalAccess,
+  sessionExpiresAt: Date,
+  now: Date
+) {
+  const nowMs = now.getTime();
 
   for (const [key, session] of portalSessions) {
-    if (session.expiresAt <= now) {
+    if (session.expiresAt <= nowMs) {
       portalSessions.delete(key);
     }
   }
 
-  portalSessions.set(tokenHash, {
-    ...access,
-    expiresAt: now + PORTAL_SESSION_MS,
-  });
+  const expiresAt = Math.min(
+    nowMs + PORTAL_SESSION_MS,
+    sessionExpiresAt.getTime()
+  );
+
+  if (expiresAt > nowMs) {
+    portalSessions.set(tokenHash, {
+      ...access,
+      expiresAt,
+    });
+  }
 }
 
 export function forgetPortalSession(tokenHash: string) {
   portalSessions.delete(tokenHash);
 }
 
+export function hasPortalSession(tokenHash: string) {
+  return portalSessions.has(tokenHash);
+}
+
+onVisitorSessionsRemoved((tokenHashes, now) => {
+  for (const tokenHash of tokenHashes) {
+    portalSessions.delete(tokenHash);
+  }
+
+  const nowMs = now.getTime();
+
+  for (const [key, session] of portalSessions) {
+    if (session.expiresAt <= nowMs) {
+      portalSessions.delete(key);
+    }
+  }
+});
+
 /** Signing out or deleting data can happen while Acadia is still answering. */
-function isStillSignedIn(database: Database, visitor: Visitor) {
-  return findVisitor(database, visitor.token)?.isSignedIn === true;
+function isStillSignedIn(database: Database, visitor: Visitor, now: Date) {
+  return findVisitor(database, visitor.token, now)?.isSignedIn === true;
 }
 
 /** "Delete my data", for every browser this student is signed in on. */
@@ -195,18 +233,21 @@ async function finishSignIn(
     key,
     login,
     remember,
+    services,
   }: {
     readonly access: PortalAccess;
     readonly current: Visitor | null;
     readonly key: string;
     readonly login: Login;
     readonly remember: boolean;
+    readonly services: StudentServices;
   }
-): Promise<{ outcome: SignInOutcome; visitor: Visitor | null }> {
+): Promise<{ outcome: SignInOutcome; visitor: IssuedVisitor | null }> {
   const fetched = await fetchStudentRecord(access);
   const record = fetched.unwrapOr(null);
+  const now = currentTime(services);
   // Read again: reading the record takes a while.
-  const stillHere = current && findVisitor(database, current.token);
+  const stillHere = current && findVisitor(database, current.token, now);
 
   // They signed out or deleted everything meanwhile, here or on another device.
   // Going on would bring back what they were just told is gone.
@@ -218,21 +259,21 @@ async function finishSignIn(
     current: stillHere,
     displayName: record?.firstName ?? null,
     key,
+    now,
+    remember,
   });
 
   if (current) {
     forgetPortalSession(current.tokenHash);
   }
 
-  rememberPortalSession(visitor.tokenHash, access);
+  rememberPortalSession(visitor.tokenHash, access, visitor.expiresAt, now);
 
   if (record) {
-    saveStudentRecord(database, visitor, record);
+    saveStudentRecord(database, visitor, record, now);
   }
 
   if (remember) {
-    const now = new Date();
-
     database
       .insert(rememberedLogins)
       .values({
@@ -257,7 +298,7 @@ export async function signInStudent(
   database: Database,
   { address, current, password, remember, username: typed }: SignInInput,
   services: StudentServices = defaultServices
-): Promise<{ outcome: SignInOutcome; visitor: Visitor | null }> {
+): Promise<{ outcome: SignInOutcome; visitor: IssuedVisitor | null }> {
   if (!isAppSecretConfigured()) {
     return { outcome: { status: "unavailable" }, visitor: null };
   }
@@ -323,14 +364,35 @@ export async function signInStudent(
     key,
     login: { password, username },
     remember,
+    services,
   });
 }
 
-export function forgetRememberedLogin(database: Database, visitor: Visitor) {
+export function forgetRememberedLogin(
+  database: Database,
+  visitor: Visitor,
+  now: Date = new Date()
+): IssuedVisitor | null {
   database
     .delete(rememberedLogins)
     .where(eq(rememberedLogins.tokenHash, visitor.tokenHash))
     .run();
+
+  const shortened = shortenVisitorSession(database, visitor, now);
+  const live = portalSessions.get(visitor.tokenHash);
+
+  if (live) {
+    if (!shortened) {
+      portalSessions.delete(visitor.tokenHash);
+    } else if (live.expiresAt > shortened.expiresAt.getTime()) {
+      portalSessions.set(visitor.tokenHash, {
+        ...live,
+        expiresAt: shortened.expiresAt.getTime(),
+      });
+    }
+  }
+
+  return shortened;
 }
 
 export function hasRememberedLogin(database: Database, visitor: Visitor) {
@@ -356,9 +418,10 @@ export type PortalAccessResult =
 function forgetStaleLogins(
   database: Database,
   profileId: ProfileId,
-  lastWorkedAt: Date
+  lastWorkedAt: Date,
+  now: Date
 ) {
-  database
+  const removed = database
     .delete(rememberedLogins)
     .where(
       and(
@@ -372,7 +435,14 @@ function forgetStaleLogins(
         )
       )
     )
-    .run();
+    .returning({ tokenHash: rememberedLogins.tokenHash })
+    .all();
+
+  shortenVisitorSessionsByHash(
+    database,
+    removed.map(({ tokenHash }) => tokenHash),
+    now
+  );
 }
 
 /** Two tabs waking up together share one sign-in and its answer. */
@@ -387,8 +457,9 @@ const openings = new Map<string, Promise<PortalAccessResult>>();
 async function reopenPortal(
   database: Database,
   visitor: Visitor,
-  { createExtractor, gate }: StudentServices
+  services: StudentServices
 ): Promise<PortalAccessResult> {
+  const { createExtractor, gate } = services;
   const mine = eq(rememberedLogins.tokenHash, visitor.tokenHash);
   const row = database.select().from(rememberedLogins).where(mine).get();
 
@@ -404,7 +475,7 @@ async function reopenPortal(
     : null;
 
   if (!stored.success || username === null) {
-    forgetRememberedLogin(database, visitor);
+    forgetRememberedLogin(database, visitor, currentTime(services));
 
     return { reason: "session_expired", status: "sign_in" };
   }
@@ -420,14 +491,16 @@ async function reopenPortal(
   const attempt = await gate.attempt({
     from: "remembered",
     onAnswer: ({ status }) => {
+      const now = currentTime(services);
+
       if (status === "accepted") {
-        restore(new Date());
+        restore(now);
       } else if (status === "unavailable") {
         restore(row.lastUsedAt);
       } else if (status === "unclear") {
-        forgetRememberedLogin(database, visitor);
+        forgetRememberedLogin(database, visitor, now);
       } else if (status === "rejected") {
-        forgetStaleLogins(database, visitor.profileId, row.lastUsedAt);
+        forgetStaleLogins(database, visitor.profileId, row.lastUsedAt, now);
       }
     },
     takeLogin: () => {
@@ -443,7 +516,12 @@ async function reopenPortal(
     username,
   });
 
-  if (!isStillSignedIn(database, visitor)) {
+  const now = currentTime(services);
+  const liveVisitor = findVisitor(database, visitor.token, now);
+
+  if (liveVisitor?.isSignedIn !== true) {
+    forgetPortalSession(visitor.tokenHash);
+
     return { reason: "signed_out", status: "sign_in" };
   }
 
@@ -454,7 +532,12 @@ async function reopenPortal(
         studentId: toStudentId(username),
       };
 
-      rememberPortalSession(visitor.tokenHash, access);
+      rememberPortalSession(
+        visitor.tokenHash,
+        access,
+        liveVisitor.expiresAt,
+        now
+      );
 
       return { access, status: "ready" };
     }
@@ -488,11 +571,28 @@ export async function openPortal(
     return { reason: "signed_out", status: "sign_in" };
   }
 
+  const now = currentTime(services);
+  const liveVisitor = findVisitor(database, visitor.token, now);
+
+  if (liveVisitor?.isSignedIn !== true) {
+    forgetPortalSession(visitor.tokenHash);
+
+    return { reason: "signed_out", status: "sign_in" };
+  }
+
   const { tokenHash } = visitor;
   const live = portalSessions.get(tokenHash);
 
-  if (live && live.expiresAt > Date.now()) {
+  if (
+    live &&
+    live.expiresAt > now.getTime() &&
+    live.expiresAt <= liveVisitor.expiresAt.getTime()
+  ) {
     return { access: live, status: "ready" };
+  }
+
+  if (live) {
+    forgetPortalSession(tokenHash);
   }
 
   const pending = openings.get(tokenHash);
@@ -501,7 +601,7 @@ export async function openPortal(
     return await pending;
   }
 
-  const opening = reopenPortal(database, visitor, services);
+  const opening = reopenPortal(database, liveVisitor, services);
 
   openings.set(tokenHash, opening);
 
@@ -544,7 +644,9 @@ export async function withPortal<Value>(
     // oxlint-disable-next-line no-await-in-loop
     const result = await request(portal.access);
 
-    if (!isStillSignedIn(database, visitor)) {
+    if (!isStillSignedIn(database, visitor, currentTime(services))) {
+      forgetPortalSession(visitor.tokenHash);
+
       return { reason: "signed_out", status: "sign_in" };
     }
 
