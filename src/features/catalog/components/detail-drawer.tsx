@@ -21,7 +21,10 @@ import {
 import { courseQuery, professorQuery } from "@/features/catalog/api/catalog";
 import { CourseDetail } from "@/features/catalog/components/course-detail";
 import { DetailDrawerDesktop } from "@/features/catalog/components/detail-drawer-desktop";
-import { DetailDrawerMobile } from "@/features/catalog/components/detail-drawer-mobile";
+import {
+  DetailDrawerMobile,
+  useLastClosedDetailPage,
+} from "@/features/catalog/components/detail-drawer-mobile";
 import {
   useActiveDetail,
   useDetailNavigation,
@@ -139,7 +142,10 @@ const DetailBoundary = ({
   );
 };
 
-function useDetailTitle(target: DetailTarget | null): string {
+function useDetailTitle(target: DetailTarget | null): {
+  readonly isReady: boolean;
+  readonly title: string;
+} {
   const courseCode = target?.kind === "course" ? target.code : "";
   const professorId = target?.kind === "professor" ? target.id : "";
   // Reads from the query cache that the detail view populates; never fetches.
@@ -153,22 +159,38 @@ function useDetailTitle(target: DetailTarget | null): string {
   });
 
   if (target === null) {
-    return "";
+    return { isReady: false, title: "" };
   }
 
   if (target.kind === "course") {
     if (course.data?.status === "found") {
-      return `${course.data.course.code} ${course.data.course.title}`;
+      return {
+        isReady: true,
+        title: `${course.data.course.code} ${course.data.course.title}`,
+      };
     }
 
-    return target.code.toUpperCase().slice(0, MAX_DETAIL_CODE);
+    const shown = target.code.toUpperCase().slice(0, MAX_DETAIL_CODE);
+
+    if (course.data?.status === "not_found") {
+      return { isReady: true, title: `There is no course ${shown}` };
+    }
+
+    return {
+      isReady: course.isError,
+      title: shown,
+    };
   }
 
   if (professor.data?.status === "found") {
-    return professor.data.name;
+    return { isReady: true, title: professor.data.name };
   }
 
-  return "Instructor";
+  if (professor.data?.status === "not_found") {
+    return { isReady: true, title: "This instructor isn't here" };
+  }
+
+  return { isReady: professor.isError, title: "Instructor" };
 }
 
 export const DetailDrawer = () => {
@@ -188,7 +210,8 @@ export const DetailDrawer = () => {
   }
 
   const isOpen = active !== null;
-  const title = useDetailTitle(rendered);
+  const lastClosedPageRef = useLastClosedDetailPage(isOpen);
+  const { isReady: isTitleReady, title } = useDetailTitle(rendered);
 
   useEffect(() => {
     if (isOpen && title !== "") {
@@ -220,32 +243,49 @@ export const DetailDrawer = () => {
     return null;
   }
 
-  const Presentation =
-    viewport === "desktop" ? DetailDrawerDesktop : DetailDrawerMobile;
   const dismiss = () => {
     void closeDetail();
   };
+  const handleOpenChange = (next: boolean) => {
+    if (!next) {
+      dismiss();
+    }
+  };
+  const body = (
+    <DetailBoundary
+      key={detailTargetKey(rendered) ?? "empty"}
+      onClose={dismiss}
+    >
+      {rendered.kind === "course" ? (
+        <CourseDetail code={rendered.code} onDismiss={dismiss} />
+      ) : (
+        <ProfessorDetail id={rendered.id} onDismiss={dismiss} />
+      )}
+    </DetailBoundary>
+  );
+
+  if (viewport === "desktop") {
+    return (
+      <DetailDrawerDesktop
+        isOpen={isOpen}
+        onOpenChange={handleOpenChange}
+        title={title}
+      >
+        {body}
+      </DetailDrawerDesktop>
+    );
+  }
 
   return (
-    <Presentation
+    <DetailDrawerMobile
       isOpen={isOpen}
-      onOpenChange={(next) => {
-        if (!next) {
-          dismiss();
-        }
-      }}
+      isTitleReady={isTitleReady}
+      lastClosedPageRef={lastClosedPageRef}
+      onOpenChange={handleOpenChange}
+      target={rendered}
       title={title}
     >
-      <DetailBoundary
-        key={detailTargetKey(rendered) ?? "empty"}
-        onClose={dismiss}
-      >
-        {rendered.kind === "course" ? (
-          <CourseDetail code={rendered.code} onDismiss={dismiss} />
-        ) : (
-          <ProfessorDetail id={rendered.id} onDismiss={dismiss} />
-        )}
-      </DetailBoundary>
-    </Presentation>
+      {body}
+    </DetailDrawerMobile>
   );
 };
