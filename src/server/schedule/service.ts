@@ -153,7 +153,10 @@ export function createSchedule(
       .returning({ id: schedules.id })
       .get();
 
-    if (copyFrom && owned.some((schedule) => schedule.id === copyFrom)) {
+    if (
+      copyFrom !== undefined &&
+      owned.some((schedule) => schedule.id === copyFrom)
+    ) {
       const rows = tx
         .select()
         .from(scheduleSections)

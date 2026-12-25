@@ -103,7 +103,7 @@ function fakeRmp(
       calls.push({ count, cursor, teacherId });
 
       const all = byTeacher[teacherId] ?? [];
-      const offset = cursor === undefined ? 0 : Number.parseInt(cursor, 10);
+      const offset = cursor === undefined ? 0 : Number(cursor);
       const page = all.slice(offset, offset + count);
       const nextOffset = offset + page.length;
 

@@ -7,12 +7,10 @@ const verbose = process.argv.includes("--verbose");
 
 const limitFlag = process.argv.indexOf("--limit");
 const limit =
-  limitFlag === -1
-    ? undefined
-    : Number.parseInt(process.argv[limitFlag + 1] ?? "", 10);
+  limitFlag === -1 ? undefined : Number(process.argv[limitFlag + 1]);
 
-if (limit !== undefined && Number.isNaN(limit)) {
-  process.stderr.write("--limit needs a number.\n");
+if (limit !== undefined && !Number.isInteger(limit)) {
+  process.stderr.write("--limit needs a whole number.\n");
   process.exit(1);
 }
 

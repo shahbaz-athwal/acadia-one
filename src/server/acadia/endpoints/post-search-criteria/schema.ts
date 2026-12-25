@@ -14,7 +14,7 @@ const ProfessorIdSchema = z
 const SectionIdSchema = z.string().transform((id) => id as SectionId);
 
 function getAcademicLevel(courseNumber: string) {
-  const parsed = Number.parseInt(courseNumber.trim().charAt(0), 10);
+  const parsed = Number(courseNumber.trim().charAt(0));
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 

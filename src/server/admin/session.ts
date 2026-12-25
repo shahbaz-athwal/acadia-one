@@ -78,7 +78,7 @@ function isValidSessionToken(token: string, secret: string, now: number) {
     return false;
   }
 
-  const expiresAt = Number.parseInt(expiresAtValue, 10);
+  const expiresAt = Number(expiresAtValue);
 
   return Number.isFinite(expiresAt) && expiresAt > now;
 }

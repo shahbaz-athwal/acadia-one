@@ -179,6 +179,7 @@ export const ProgramView = ({
         aria-valuemin={0}
         aria-valuenow={completed}
         className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-muted"
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- <progress> cannot show a second, in-progress segment.
         role="progressbar"
       >
         <span className="bg-brand" style={{ width: `${donePercent}%` }} />
