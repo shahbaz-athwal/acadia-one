@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { count } from "drizzle-orm";
 
 import { createDatabase } from "../src/db/index";
 import { terms } from "../src/db/schema";
@@ -28,7 +28,7 @@ try {
   // Terms are importer-owned, so rows here mean a catalog actually landed.
   const importedTerms =
     database
-      .select({ count: sql<number>`count(*)` })
+      .select({ count: count() })
       .from(terms)
       .get()?.count ?? 0;
 
