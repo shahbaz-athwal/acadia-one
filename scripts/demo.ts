@@ -86,6 +86,8 @@ const app = Bun.spawn(
     "--host=127.0.0.1",
     `--port=${port}`,
     "--strictPort",
+    // Vite allows one dev server per project; the demo may run next to `dev`.
+    "--bypass-lock",
   ],
   { cwd: root, env: environment, stdio: ["ignore", "inherit", "inherit"] }
 );
