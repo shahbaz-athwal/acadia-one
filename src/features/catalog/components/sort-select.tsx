@@ -10,7 +10,7 @@ import {
 import type { CourseSearch } from "@/features/catalog/search-params";
 
 export const SortSelect = ({ search }: { search: CourseSearch }) => {
-  const navigate = useNavigate({ from: "/courses/" });
+  const navigate = useNavigate();
   const items = [
     {
       // Without words to match, "best match" would mean nothing.
@@ -28,12 +28,13 @@ export const SortSelect = ({ search }: { search: CourseSearch }) => {
         void navigate({
           replace: true,
           resetScroll: false,
-          search: (previous) => ({
-            ...previous,
+          search: {
+            ...search,
             page: undefined,
             sort:
               value === "rating" || value === "difficulty" ? value : undefined,
-          }),
+          },
+          to: "/courses",
         });
       }}
       value={search.sort ?? "relevance"}

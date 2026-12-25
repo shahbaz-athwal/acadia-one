@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { StarIcon } from "lucide-react";
 
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import type {
   InstructorComparison,
   RatingSummary,
@@ -48,13 +48,12 @@ export const InstructorTable = ({
       {instructors.map((instructor) => (
         <tr className="align-top *:py-2.5 *:pr-3" key={instructor.id}>
           <th className="font-medium" scope="row">
-            <Link
+            <DetailLink
               className="underline-offset-2 hover:underline"
-              params={{ id: instructor.id }}
-              to="/professors/$id"
+              target={{ id: instructor.id, kind: "professor" }}
             >
               {instructor.name}
-            </Link>
+            </DetailLink>
           </th>
           <td>
             <Score rating={instructor.inThisCourse} />

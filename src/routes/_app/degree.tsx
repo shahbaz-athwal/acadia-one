@@ -23,6 +23,7 @@ import { toastManager } from "@/components/ui/toast";
 import { accountQuery } from "@/features/account/api/account";
 import { useSignIn } from "@/features/account/components/sign-in-dialog";
 import { filterOptionsQuery } from "@/features/catalog/api/catalog";
+import { pageTitle } from "@/features/catalog/detail-link";
 import {
   degreeQuery,
   offeredQuery,
@@ -276,7 +277,9 @@ const DegreePage = () => {
 
 export const Route = createFileRoute("/_app/degree")({
   component: DegreePage,
-  head: () => ({ meta: [{ title: "My degree · Acadia One" }] }),
+  head: ({ matches }) => ({
+    meta: [{ title: pageTitle(matches, "My degree · Acadia One") }],
+  }),
   loader: async ({ context: { queryClient } }) => {
     await queryClient.query({ ...degreeQuery(), staleTime: "static" });
   },

@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import { ReviewList } from "@/features/catalog/components/rating";
 import type { InstructorChoice, ReviewView } from "@/features/catalog/types";
 
@@ -68,13 +68,12 @@ export const CourseReviews = ({
           .map(({ instructor, ...review }) => ({
             ...review,
             source: (
-              <Link
+              <DetailLink
                 className="hover:underline"
-                params={{ id: instructor.id }}
-                to="/professors/$id"
+                target={{ id: instructor.id, kind: "professor" }}
               >
                 {instructor.name}
-              </Link>
+              </DetailLink>
             ),
           }))}
       />

@@ -9,6 +9,7 @@ import {
 import { SharedNotFoundPage } from "@/components/shell/page-states";
 import { Button } from "@/components/ui/button";
 import { filterOptionsQuery } from "@/features/catalog/api/catalog";
+import { pageTitle } from "@/features/catalog/detail-link";
 import { sharedScheduleQuery } from "@/features/schedule/api/schedules";
 import { EntryList } from "@/features/schedule/components/entry-list";
 import { WeekGrid } from "@/features/schedule/components/week-grid";
@@ -52,9 +53,9 @@ const SharedSchedulePage = () => {
 
 export const Route = createFileRoute("/_app/s/$token")({
   component: SharedSchedulePage,
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
-      { title: "Shared schedule · Acadia One" },
+      { title: pageTitle(matches, "Shared schedule · Acadia One") },
       { content: "noindex", name: "robots" },
     ],
   }),

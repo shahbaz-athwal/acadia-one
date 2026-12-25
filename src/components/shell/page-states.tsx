@@ -1,4 +1,4 @@
-import { Link, useParams, useRouter } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { CloudOffIcon, SearchXIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -11,8 +11,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-
-const MAX_CODE = 20;
 
 const Missing = ({
   children,
@@ -52,38 +50,12 @@ export const NotFoundPage = () => (
   />
 );
 
-export const InstructorNotFoundPage = () => (
-  <Missing
-    description="They may no longer be in the catalog, or the link is mistyped."
-    title="This instructor isn't here"
-  />
-);
-
 export const SharedNotFoundPage = () => (
   <Missing
     description="The link may be mistyped, or its owner turned it off."
     title="This schedule isn't shared"
   />
 );
-
-/** For an address with a course code in it, which is worth searching for. */
-export const CourseNotFoundPage = () => {
-  const { code } = useParams({ from: "/_app/courses/$code" });
-  const shown = code.toUpperCase().slice(0, MAX_CODE);
-
-  return (
-    <Missing
-      description="It may have been retired or renumbered, or the code is mistyped."
-      title={`There is no course ${shown}`}
-    >
-      <Button
-        render={<Link search={{ q: shown, term: "all" }} to="/courses" />}
-      >
-        Search for it
-      </Button>
-    </Missing>
-  );
-};
 
 export const ErrorPage = () => {
   const router = useRouter();

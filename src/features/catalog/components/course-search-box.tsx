@@ -14,7 +14,7 @@ const TYPING_DELAY_MS = 200;
 /** Typing stays local and reaches the URL once it pauses. */
 export const CourseSearchBox = ({ search }: { search: CourseSearch }) => {
   const value = search.q ?? "";
-  const navigate = useNavigate({ from: "/courses/" });
+  const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value);
   const [pending, setPending] = useState<readonly string[]>([]);
@@ -47,14 +47,15 @@ export const CourseSearchBox = ({ search }: { search: CourseSearch }) => {
       void navigate({
         replace: true,
         resetScroll: false,
-        search: (previous) => ({
-          ...previous,
+        search: {
+          ...search,
           page: undefined,
           q: next === "" ? undefined : next,
-        }),
+        },
+        to: "/courses",
       });
     },
-    [lastCommitted, navigate]
+    [lastCommitted, navigate, search]
   );
 
   // Somebody can start typing before the page is ready to listen.

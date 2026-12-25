@@ -1,6 +1,7 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
-import { notFound } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
+import type { QueryClient } from "@tanstack/react-query";
+import { createIsomorphicFn, createServerFn } from "@tanstack/react-start";
+import { setResponseStatus } from "@tanstack/react-start/server";
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -11,6 +12,8 @@ import {
   professorRatings,
   professors,
 } from "@/db/schema";
+import { MAX_DETAIL_CODE } from "@/features/catalog/detail-link";
+import type { DetailTarget } from "@/features/catalog/detail-link";
 import type { InstructorComparison } from "@/features/catalog/types";
 import { MAX_SECTIONS_PER_SCHEDULE } from "@/features/schedule/rules";
 import { hasEnded } from "@/lib/format";
@@ -139,8 +142,7 @@ const fetchCourse = createServerFn({ method: "GET" })
   .validator(z.object({ code: z.string().max(MAX_RAW_PARAM) }))
   .handler(({ data }) => {
     if (data.code.length > MAX_COURSE_CODE) {
-      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
-      throw notFound();
+      return { status: "not_found" as const };
     }
 
     const database = getDatabase();
@@ -148,8 +150,7 @@ const fetchCourse = createServerFn({ method: "GET" })
     const course = findCourse(catalog, data.code);
 
     if (!course) {
-      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
-      throw notFound();
+      return { status: "not_found" as const };
     }
 
     const openTerms = new Set(
@@ -190,6 +191,7 @@ const fetchCourse = createServerFn({ method: "GET" })
             name: catalog.professorNames.get(professorId) ?? "",
           },
         })),
+      status: "found" as const,
       unlocks: coursesUnlockedBy(catalog, course.code).map((next) => ({
         code: next.code,
         title: next.title,
@@ -237,8 +239,7 @@ const fetchProfessor = createServerFn({ method: "GET" })
     const parsedId = ProfessorIdSchema.safeParse(data.id);
 
     if (!parsedId.success) {
-      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
-      throw notFound();
+      return { status: "not_found" as const };
     }
 
     const professorId = parsedId.data;
@@ -251,8 +252,7 @@ const fetchProfessor = createServerFn({ method: "GET" })
       .get();
 
     if (!row) {
-      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
-      throw notFound();
+      return { status: "not_found" as const };
     }
 
     const prefixes = new Set(
@@ -293,6 +293,7 @@ const fetchProfessor = createServerFn({ method: "GET" })
       sections: [...catalog.sectionsById.values()].filter((section) =>
         section.professors.some(({ id }) => id === professorId)
       ),
+      status: "found" as const,
       wouldTakeAgain: wouldTakeAgain(database, professorId),
     };
   });
@@ -303,6 +304,47 @@ export const professorQuery = (id: string) =>
     queryKey: ["professor", id],
     staleTime: MINUTE_MS,
   });
+
+const setNotFoundStatus = createIsomorphicFn().server(() => {
+  setResponseStatus(404);
+});
+
+/**
+ * Prefetches a course or instructor during SSR for shared or legacy links,
+ * returning its page title and answering 404 when the target does not exist.
+ */
+export async function loadDetailOnServer(
+  queryClient: QueryClient,
+  target: DetailTarget
+): Promise<string> {
+  if (target.kind === "course") {
+    const result = await queryClient.query({
+      ...courseQuery(target.code),
+      staleTime: "static",
+    });
+
+    if (result.status === "not_found") {
+      setNotFoundStatus();
+
+      return target.code.toUpperCase().slice(0, MAX_DETAIL_CODE);
+    }
+
+    return `${result.course.code} ${result.course.title}`;
+  }
+
+  const result = await queryClient.query({
+    ...professorQuery(target.id),
+    staleTime: "static",
+  });
+
+  if (result.status === "not_found") {
+    setNotFoundStatus();
+
+    return "Instructor";
+  }
+
+  return result.name;
+}
 
 const fetchQuickSearch = createServerFn({ method: "GET" })
   .validator(z.object({ query: z.string().max(SEARCH_LIMITS.query) }))

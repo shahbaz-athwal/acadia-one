@@ -21,6 +21,7 @@ import {
   quickSearchQuery,
   SEARCH_LIMITS,
 } from "@/features/catalog/api/catalog";
+import { useDetailNavigation } from "@/features/catalog/components/detail-link";
 import { cn } from "@/lib/utils";
 
 interface Result {
@@ -97,6 +98,7 @@ export const QuickSearchDialog = ({
   query: string;
 }) => {
   const navigate = useNavigate();
+  const { openDetail } = useDetailNavigation();
   const queryClient = useQueryClient();
   const typed = query.trim();
   const latest = useRef({ isOpen, typed });
@@ -136,9 +138,9 @@ export const QuickSearchDialog = ({
     handleOpenChange(false);
 
     if (kind === "course") {
-      await navigate({ params: { code: id }, to: "/courses/$code" });
+      await openDetail({ code: id, kind: "course" });
     } else if (kind === "professor") {
-      await navigate({ params: { id }, to: "/professors/$id" });
+      await openDetail({ id, kind: "professor" });
     } else {
       await navigate({
         search: kind === "subject" ? { dept: [id] } : { q: id },

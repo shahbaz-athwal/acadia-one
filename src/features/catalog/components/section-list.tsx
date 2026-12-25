@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { CheckIcon, LoaderCircleIcon, PlusIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import type { SectionView } from "@/features/catalog/types";
 import { useSectionActions } from "@/features/schedule/components/add-section-provider";
 import { useActiveSchedule } from "@/features/schedule/components/use-active-schedule";
@@ -111,13 +111,12 @@ const SectionRow = ({
             : section.professors.map(({ id, name }, index) => (
                 <span key={id}>
                   {index > 0 ? ", " : ""}
-                  <Link
+                  <DetailLink
                     className="hover:text-foreground hover:underline"
-                    params={{ id }}
-                    to="/professors/$id"
+                    target={{ id, kind: "professor" }}
                   >
                     {name}
-                  </Link>
+                  </DetailLink>
                 </span>
               ))}
           {onlyTime ? (

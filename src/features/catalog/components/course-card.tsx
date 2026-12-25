@@ -1,8 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import { RatingBadge } from "@/features/catalog/components/rating";
 import { SectionList } from "@/features/catalog/components/section-list";
 import { groupByTerm } from "@/features/catalog/term-groups";
@@ -46,15 +46,13 @@ export const CourseCard = ({
     <li className="py-5 first:pt-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="text-base font-medium">
-          <Link
+          <DetailLink
             className="hover:underline"
-            params={{ code: course.code }}
-            state={{ isFromResults: true }}
-            to="/courses/$code"
+            target={{ code: course.code, kind: "course" }}
           >
             <span className="text-muted-foreground">{course.code}</span>{" "}
             {course.title}
-          </Link>
+          </DetailLink>
         </h2>
         <span className="text-muted-foreground text-sm">
           {formatCredits(course.credits)}

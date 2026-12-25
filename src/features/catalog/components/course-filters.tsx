@@ -22,18 +22,15 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { filterOptionsQuery } from "@/features/catalog/api/catalog";
+import { TimeRangeFilter } from "@/features/catalog/components/time-range-filter";
 import { countFilters } from "@/features/catalog/search-params";
 import type { CourseSearch } from "@/features/catalog/search-params";
 import { useActiveSchedule } from "@/features/schedule/components/use-active-schedule";
-import { formatTerm, formatTime, LONG_DAYS } from "@/lib/format";
+import { formatTerm, LONG_DAYS } from "@/lib/format";
 
 const WEEKDAYS = [1, 2, 3, 4, 5];
 const DAY_INITIALS = ["Su", "M", "T", "W", "Th", "F", "Sa"];
 const LEVELS = [1, 2, 3, 4, 5];
-const HOUR = 60;
-const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
-
-const ANY = "any";
 
 interface Option {
   readonly label: string;
@@ -85,51 +82,6 @@ const FilterGroup = ({
   </div>
 );
 
-const TimeSelect = ({
-  label,
-  onChange,
-  value,
-}: {
-  label: string;
-  onChange: (value: number | undefined) => void;
-  value: number | undefined;
-}) => {
-  const times = HOURS.map((hour) => hour * HOUR);
-  // A link can hold a time that is not on the hour.
-  const choices =
-    value === undefined || times.includes(value)
-      ? times
-      : [...times, value].toSorted((left, right) => left - right);
-  const items = [
-    { label: "Any", value: ANY },
-    ...choices.map((time) => ({
-      label: formatTime(time),
-      value: String(time),
-    })),
-  ];
-
-  return (
-    <Select
-      items={items}
-      onValueChange={(next) => {
-        onChange(next === ANY || next === null ? undefined : Number(next));
-      }}
-      value={value === undefined ? ANY : String(value)}
-    >
-      <SelectTrigger aria-label={label} className="min-w-0 flex-1">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-};
-
 const FilterCheckbox = ({
   id,
   isChecked,
@@ -160,7 +112,7 @@ export const CourseFilters = ({
   search: CourseSearch;
   term: string;
 }) => {
-  const navigate = useNavigate({ from: "/courses/" });
+  const navigate = useNavigate();
   const { data } = useSuspenseQuery(filterOptionsQuery());
   const { active } = useActiveSchedule(term);
   const hasSchedule = (active?.entries.length ?? 0) > 0;
@@ -171,7 +123,8 @@ export const CourseFilters = ({
     void navigate({
       replace: true,
       resetScroll: false,
-      search: (previous) => ({ ...previous, ...changes, page: undefined }),
+      search: { ...search, ...changes, page: undefined },
+      to: "/courses",
     });
   };
   const termItems = [
@@ -285,25 +238,13 @@ export const CourseFilters = ({
         </ToggleGroup>
       </FilterGroup>
 
-      <FilterGroup title="Between">
-        <div className="flex items-center gap-2">
-          <TimeSelect
-            label="Starts after"
-            onChange={(value) => {
-              update({ from: value });
-            }}
-            value={search.from}
-          />
-          <span className="text-muted-foreground text-sm">and</span>
-          <TimeSelect
-            label="Ends before"
-            onChange={(value) => {
-              update({ to: value });
-            }}
-            value={search.to}
-          />
-        </div>
-      </FilterGroup>
+      <TimeRangeFilter
+        from={search.from}
+        onChange={(next) => {
+          update(next);
+        }}
+        to={search.to}
+      />
 
       <div className="flex flex-col gap-3">
         {hasSchedule ? (
@@ -343,6 +284,7 @@ export const CourseFilters = ({
               replace: true,
               resetScroll: false,
               search: { q: search.q, sort: search.sort, term: search.term },
+              to: "/courses",
             });
           }}
           variant="outline"

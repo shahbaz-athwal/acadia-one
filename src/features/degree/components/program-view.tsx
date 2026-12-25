@@ -11,6 +11,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import type {
   AppliedCourse,
   CourseStatus,
@@ -90,13 +91,12 @@ const Group = ({
           <ul className="text-muted-foreground mt-1">
             {group.applied.map((course) => (
               <li key={`${course.code}${course.status}`}>
-                <Link
+                <DetailLink
                   className="hover:text-foreground hover:underline"
-                  params={{ code: course.code }}
-                  to="/courses/$code"
+                  target={{ code: course.code, kind: "course" }}
                 >
                   {course.code} {course.title}
-                </Link>
+                </DetailLink>
                 , {course.grade ?? APPLIED_LABEL[course.status].toLowerCase()}
               </li>
             ))}
@@ -106,23 +106,22 @@ const Group = ({
           <ul className="mt-2 flex flex-wrap gap-1.5">
             {shown.map(({ code, title }) => (
               <li key={code}>
-                <Link
+                <DetailLink
                   className={cn(
                     "hover:bg-accent inline-block rounded-md border px-2 py-0.5 text-xs",
                     offered.has(code)
                       ? "border-brand/50 font-medium"
                       : "text-muted-foreground"
                   )}
-                  params={{ code }}
+                  target={{ code, kind: "course" }}
                   title={
                     offered.has(code)
                       ? `${title} (runs in ${termName})`
                       : `${title} (not running in ${termName})`
                   }
-                  to="/courses/$code"
                 >
                   {code}
-                </Link>
+                </DetailLink>
               </li>
             ))}
             {options.length > shown.length ? (

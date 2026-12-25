@@ -4,7 +4,6 @@ import {
   useQueryClient,
   useSuspenseQuery,
 } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { XIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
@@ -19,6 +18,7 @@ import {
 } from "@/components/ui/combobox";
 import { toastManager } from "@/components/ui/toast";
 import { quickSearchQuery } from "@/features/catalog/api/catalog";
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import { degreeQuery, setPlannedCourseFn } from "@/features/degree/api/degree";
 import { followingTerms, termKeyName } from "@/features/degree/terms";
 import { formatCredits } from "@/lib/format";
@@ -161,14 +161,13 @@ export const TermPlanner = ({ currentTerm }: { currentTerm: string }) => {
               <ul className="my-2">
                 {courses.map(({ code, title }) => (
                   <li className="flex items-center gap-2 text-sm" key={code}>
-                    <Link
+                    <DetailLink
                       className="min-w-0 flex-1 truncate hover:underline"
-                      params={{ code }}
-                      to="/courses/$code"
+                      target={{ code, kind: "course" }}
                     >
                       <span className="font-medium">{code}</span>{" "}
                       <span className="text-muted-foreground">{title}</span>
-                    </Link>
+                    </DetailLink>
                     <Button
                       aria-label={`Remove ${code} from ${termKeyName(termKey)}`}
                       onClick={() => {

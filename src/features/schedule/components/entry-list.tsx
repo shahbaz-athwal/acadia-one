@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { TriangleAlertIcon, XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import { SeatCount } from "@/features/catalog/components/section-list";
 import { DOT_COLORS } from "@/features/schedule/colors";
 import { overlappingSectionIds } from "@/features/schedule/rules";
@@ -37,13 +37,12 @@ export const EntryList = ({
             <div className="min-w-0 flex-1 text-sm">
               {section ? (
                 <>
-                  <Link
+                  <DetailLink
                     className="font-medium hover:underline"
-                    params={{ code: section.courseCode }}
-                    to="/courses/$code"
+                    target={{ code: section.courseCode, kind: "course" }}
                   >
                     {label}
-                  </Link>
+                  </DetailLink>
                   <p className="truncate">{section.courseTitle}</p>
                   {section.meetings.map((meeting) => (
                     <p

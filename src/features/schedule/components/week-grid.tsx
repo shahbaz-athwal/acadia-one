@@ -1,5 +1,4 @@
-import { Link } from "@tanstack/react-router";
-
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import type { Meeting } from "@/features/catalog/types";
 import { BLOCK_COLORS } from "@/features/schedule/colors";
 import { formatPlace, formatTime, LONG_DAYS } from "@/lib/format";
@@ -154,7 +153,7 @@ export const WeekGrid = ({
           >
             {placeBlocks(byDay.get(day) ?? []).map(
               ({ block, column, columns }) => (
-                <Link
+                <DetailLink
                   className={cn(
                     "focus-visible:ring-ring absolute overflow-hidden rounded-md border-l-3 px-1 py-1 text-[0.6875rem] leading-tight outline-none focus-visible:ring-2 sm:px-1.5 sm:text-xs",
                     BLOCK_COLORS[block.entry.color],
@@ -162,14 +161,16 @@ export const WeekGrid = ({
                       "ring-destructive ring-1"
                   )}
                   key={`${block.entry.sectionId}${block.start}${block.meeting.location}`}
-                  params={{ code: block.entry.label.split(" ")[0] ?? "" }}
                   style={{
                     height: `calc(${toRem(block.end - block.start)} - 2px)`,
                     left: `calc(${(column / columns) * 100}% + 2px)`,
                     top: toRem(block.start - start),
                     width: `calc(${100 / columns}% - 4px)`,
                   }}
-                  to="/courses/$code"
+                  target={{
+                    code: block.entry.label.split(" ")[0] ?? "",
+                    kind: "course",
+                  }}
                 >
                   <span className="block font-semibold sm:hidden">
                     {block.entry.label.replaceAll(/[- ]/gu, " ")}
@@ -183,7 +184,7 @@ export const WeekGrid = ({
                   <span className="block truncate opacity-80 max-sm:hidden">
                     {formatPlace(block.meeting)}
                   </span>
-                </Link>
+                </DetailLink>
               )
             )}
           </div>

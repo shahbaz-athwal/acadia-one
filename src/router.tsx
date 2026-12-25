@@ -34,10 +34,6 @@ export const getRouter = () => {
 };
 
 declare module "@tanstack/react-router" {
-  interface HistoryState {
-    /** The page before this one is the results it was opened from. */
-    readonly isFromResults?: boolean;
-  }
   interface Register {
     // `RegisteredRouter` reads this key directly, so it has to be the router
     // instance type. Registering `typeof getRouter` (the factory) collapsed

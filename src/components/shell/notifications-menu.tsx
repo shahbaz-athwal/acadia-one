@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,11 +13,14 @@ import {
   accountQuery,
   markNotificationsReadFn,
 } from "@/features/account/api/account";
+import { DetailLink } from "@/features/catalog/components/detail-link";
+import { parseLegacyDetailHref } from "@/features/catalog/detail-link";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const NotificationsMenu = () => {
   const queryClient = useQueryClient();
+  const [isOpen, setIsOpen] = useState(false);
   const { data } = useQuery(accountQuery());
   const items = data?.notifications ?? [];
   const unread = items.filter(({ readAt }) => readAt === null).length;
@@ -31,15 +35,17 @@ export const NotificationsMenu = () => {
     },
   });
 
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open);
+
+    // On close, so new alerts stay highlighted while they are being read.
+    if (!open && unread > 0) {
+      markRead.mutate();
+    }
+  };
+
   return (
-    <Popover
-      onOpenChange={(open) => {
-        // On close, so new alerts stay highlighted while they are being read.
-        if (!open && unread > 0) {
-          markRead.mutate();
-        }
-      }}
-    >
+    <Popover onOpenChange={handleOpenChange} open={isOpen}>
       <PopoverTrigger
         render={
           <Button
@@ -67,13 +73,10 @@ export const NotificationsMenu = () => {
           </p>
         ) : (
           <ul className="-mx-2 mt-2 flex max-h-80 flex-col overflow-y-auto">
-            {items.map((item) => (
-              <li key={item.id}>
-                {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the text is inside. */}
-                <a
-                  className="hover:bg-accent flex gap-2 rounded-md p-2 text-sm"
-                  href={item.href}
-                >
+            {items.map((item) => {
+              const target = parseLegacyDetailHref(item.href);
+              const content = (
+                <>
                   <span
                     className={cn(
                       "mt-1.5 size-2 shrink-0 rounded-full",
@@ -89,9 +92,33 @@ export const NotificationsMenu = () => {
                       {formatDate(item.createdAt)}
                     </span>
                   </span>
-                </a>
-              </li>
-            ))}
+                </>
+              );
+
+              return (
+                <li key={item.id}>
+                  {target === null ? (
+                    // oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the text is inside.
+                    <a
+                      className="hover:bg-accent flex gap-2 rounded-md p-2 text-sm"
+                      href={item.href}
+                    >
+                      {content}
+                    </a>
+                  ) : (
+                    <DetailLink
+                      className="hover:bg-accent flex gap-2 rounded-md p-2 text-sm"
+                      onClick={() => {
+                        handleOpenChange(false);
+                      }}
+                      target={target}
+                    >
+                      {content}
+                    </DetailLink>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </PopoverContent>

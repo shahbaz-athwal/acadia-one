@@ -43,6 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { filterOptionsQuery } from "@/features/catalog/api/catalog";
+import { pageTitle } from "@/features/catalog/detail-link";
 import { schedulesQuery } from "@/features/schedule/api/schedules";
 import { buildCalendar } from "@/features/schedule/calendar-file";
 import { useSectionActions } from "@/features/schedule/components/add-section-provider";
@@ -357,7 +358,9 @@ const SchedulePage = () => {
 
 export const Route = createFileRoute("/_app/schedule")({
   component: SchedulePage,
-  head: () => ({ meta: [{ title: "Schedule · Acadia One" }] }),
+  head: ({ matches }) => ({
+    meta: [{ title: pageTitle(matches, "Schedule · Acadia One") }],
+  }),
   validateSearch: z.object({
     term: z.catch(z.optional(z.string().check(z.maxLength(20))), UNSET),
   }),

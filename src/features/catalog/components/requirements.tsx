@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { CheckIcon } from "lucide-react";
 
+import { DetailLink } from "@/features/catalog/components/detail-link";
 import type {
   CalendarNote,
   CourseRequisite,
@@ -40,13 +40,12 @@ const LinkedText = ({
       // The same code can appear twice in one sentence.
       // oxlint-disable-next-line react/no-array-index-key
       <span className="whitespace-nowrap" key={`${code}${index}`}>
-        <Link
+        <DetailLink
           className="font-medium underline underline-offset-2"
-          params={{ code }}
-          to="/courses/$code"
+          target={{ code, kind: "course" }}
         >
           {text}
-        </Link>
+        </DetailLink>
         {completed.has(code) ? (
           <>
             <CheckIcon
