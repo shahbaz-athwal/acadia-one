@@ -166,6 +166,7 @@ export const SignInForm = ({
             </Field>
             <div className="flex items-start gap-2">
               <Checkbox
+                aria-describedby="remember-password-description"
                 checked={remember}
                 className="mt-0.5"
                 id="remember-password"
@@ -173,12 +174,14 @@ export const SignInForm = ({
                   onRememberChange(checked);
                 }}
               />
-              <div className="flex flex-col gap-0.5">
+              <div className="flex min-w-0 flex-col gap-0.5">
                 <Label htmlFor="remember-password">Remember password</Label>
-                <p className="text-muted-foreground text-xs">
-                  {remember
-                    ? "Saved encrypted, and only this browser can unlock it. Signing out deletes it."
-                    : "Off: your password is used once and never saved."}
+                <p
+                  className="text-muted-foreground text-xs leading-relaxed"
+                  id="remember-password-description"
+                >
+                  Leave off to sign out when you close the browser; tick to stay
+                  signed in and save your password encrypted.
                 </p>
               </div>
             </div>
