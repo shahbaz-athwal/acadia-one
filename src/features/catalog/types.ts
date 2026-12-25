@@ -36,18 +36,31 @@ export interface RatingSummary {
   readonly difficulty: number | null;
 }
 
-export interface CourseRequisite {
+/** A stretch of text. With a code, it names a course that exists. */
+export interface TextPart {
+  readonly code: string | null;
   readonly text: string;
-  /** Course codes mentioned in `text`, for linking. */
-  readonly codes: string[];
-  readonly timing: "before" | "together" | "either";
+}
+
+export interface CourseRequisite {
+  readonly parts: TextPart[];
+  readonly timing: "before" | "together" | "either" | "recommended";
+}
+
+/** What the calendar says about who can take a course, in its own words. */
+export interface CalendarNote {
+  /** `exclusive`: credit is given for this course or another, not both. */
+  readonly kind: "before" | "together" | "either" | "exclusive";
+  readonly parts: TextPart[];
 }
 
 export interface CourseSummary {
   readonly id: CourseId;
   readonly code: string;
   readonly title: string;
+  /** Without the requirements at its end, which are `calendarNotes`. */
   readonly description: string | null;
+  readonly calendarNotes: CalendarNote[];
   readonly departmentPrefix: string;
   readonly credits: number;
   readonly isLab: boolean;
@@ -55,6 +68,37 @@ export interface CourseSummary {
   readonly requisites: CourseRequisite[];
   readonly rating: RatingSummary;
   readonly sections: SectionView[];
+}
+
+/** What a list of courses shows. The rest is only sent with the course. */
+export type CourseListItem = Pick<
+  CourseSummary,
+  "code" | "credits" | "rating" | "sections" | "title"
+>;
+
+export interface InstructorChoice {
+  readonly id: ProfessorId;
+  readonly name: string;
+}
+
+/** One instructor of a course, next to the others who teach it. */
+export interface InstructorComparison extends InstructorChoice {
+  readonly inThisCourse: RatingSummary;
+  readonly overall: RatingSummary;
+  /** Out of 100. Null when nobody answered. */
+  readonly wouldTakeAgain: number | null;
+}
+
+export interface ReviewView {
+  readonly comment: string | null;
+  readonly difficulty: number;
+  /** Ready to read, such as "Got A-". Null when it isn't known. */
+  readonly grade: string | null;
+  readonly id: string;
+  readonly postedAt: Date;
+  readonly quality: number;
+  readonly tags: string[];
+  readonly wouldTakeAgain: boolean | null;
 }
 
 export interface TermView {

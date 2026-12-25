@@ -20,12 +20,19 @@ import type {
   SeatCounts,
   SectionView,
   TermView,
+  TextPart,
 } from "@/features/catalog/types";
 import { cleanProfessorName } from "@/lib/names";
 import type { AcadiaSection } from "@/server/acadia/endpoints/section-details/schema";
 
+import {
+  courseCodesIn,
+  splitAtCourseCodes,
+  splitDescription,
+  tidyRule,
+} from "./course-text";
+
 const CACHE_MS = 60_000;
-const COURSE_CODE_PATTERN = /\b[A-Z]{4}-\d{4}[A-Z]?\d?\b/gu;
 
 export interface CatalogIndex {
   readonly courses: CourseSummary[];
@@ -34,6 +41,8 @@ export interface CatalogIndex {
   readonly departments: { readonly prefix: string; readonly name: string }[];
   readonly professorNames: Map<ProfessorId, string>;
   readonly sectionsById: Map<SectionId, SectionView>;
+  /** Instructors with a section in a term that is shown. */
+  readonly teachingIds: ReadonlySet<ProfessorId>;
   readonly terms: TermView[];
 }
 
@@ -58,6 +67,10 @@ export function toRating(row: {
 }
 
 function requisiteTiming(extension: string): CourseRequisite["timing"] {
+  if (/recommended/iu.test(extension)) {
+    return "recommended";
+  }
+
   const mentionsSameTime = /same time/iu.test(extension);
   const mentionsPrior = /prior/iu.test(extension);
 
@@ -69,34 +82,78 @@ function requisiteTiming(extension: string): CourseRequisite["timing"] {
 }
 
 function toRequisites(
-  rows: { codes: string[]; textExtension: string }[] | null
+  rows: { codes: string[]; textExtension: string }[] | null,
+  courseCodes: ReadonlySet<string>
 ): CourseRequisite[] {
   return (rows ?? [])
-    .map((row) => {
-      const text = row.codes.join(" ").trim();
+    .map((row) => ({
+      parts: splitAtCourseCodes(tidyRule(row.codes), courseCodes),
+      timing: requisiteTiming(row.textExtension),
+    }))
+    .filter(({ parts }) => parts.length > 0);
+}
 
-      return {
-        codes: [...new Set(text.match(COURSE_CODE_PATTERN))],
-        text,
-        timing: requisiteTiming(row.textExtension),
-      };
-    })
-    .filter(({ text }) => text.length > 0);
+/** Whether anything has to be done, or taken along, before this course. */
+export function hasPrerequisites(course: CourseSummary) {
+  return (
+    course.requisites.some(
+      ({ timing }) => timing === "before" || timing === "either"
+    ) ||
+    course.calendarNotes.some(
+      ({ kind, parts }) =>
+        (kind === "before" || kind === "either") &&
+        !/^none\b/iu.test(parts[0]?.text ?? "")
+    )
+  );
+}
+
+/** Courses that name this one as something to take first. */
+export function coursesUnlockedBy(catalog: CatalogIndex, code: string) {
+  const isNeeded = (
+    rules: readonly { readonly parts: TextPart[] }[]
+  ): boolean =>
+    rules.some(({ parts }) => parts.some((part) => part.code === code));
+
+  return catalog.courses.filter(
+    ({ calendarNotes, isLab, requisites }) =>
+      !isLab &&
+      (isNeeded(
+        requisites.filter(
+          ({ timing }) => timing === "before" || timing === "either"
+        )
+      ) ||
+        isNeeded(
+          calendarNotes.filter(
+            ({ kind }) => kind === "before" || kind === "either"
+          )
+        ))
+  );
 }
 
 /** Codes that must be in the same term. "X or Y" is left to the student. */
 export function coursesNeededTogether(course: CourseSummary): string[] {
   return course.requisites
     .filter(
-      ({ text, timing }) => timing === "together" && !/\bor\b/iu.test(text)
+      ({ parts, timing }) =>
+        timing === "together" &&
+        !parts.some(({ text }) => /\bor\b/iu.test(text))
     )
-    .flatMap(({ codes }) => codes);
+    .flatMap(({ parts }) => courseCodesIn(parts));
+}
+
+const HALF_DAY = 12 * 60;
+
+/** A class that ends before it starts was typed in as am instead of pm. */
+function fixEnd(start: number | null, end: number | null) {
+  return start !== null && end !== null && end < start && end < HALF_DAY
+    ? end + HALF_DAY
+    : end;
 }
 
 function toMeeting(row: typeof sections.$inferSelect): Meeting {
   return {
     days: row.days,
-    end: row.classEnd,
+    end: fixEnd(row.classStart, row.classEnd),
     isOnline: row.isOnline,
     location:
       [row.buildingName, row.roomNumber].filter(Boolean).join(" ") || null,
@@ -162,18 +219,25 @@ function buildIndex(database: Database): CatalogIndex {
   }
 
   const coursesById = new Map<CourseId, CourseSummary>();
+  const courseCodes = new Set(courseRows.map(({ code }) => code));
 
   for (const row of courseRows) {
+    const { about, notes } = splitDescription(row.description);
+
     coursesById.set(row.id, {
+      calendarNotes: notes.map(({ kind, text }) => ({
+        kind,
+        parts: splitAtCourseCodes(text, courseCodes),
+      })),
       code: row.code,
       credits: row.credits,
       departmentPrefix: row.departmentPrefix,
-      description: row.description,
+      description: about,
       id: row.id,
       isLab: row.isLab,
       level: row.academicLevel,
       rating: ratings.get(row.id) ?? EMPTY_RATING,
-      requisites: toRequisites(row.requisites),
+      requisites: toRequisites(row.requisites, courseCodes),
       sections: [],
       title: row.title,
     });
@@ -234,6 +298,11 @@ function buildIndex(database: Database): CatalogIndex {
       .all(),
     professorNames,
     sectionsById,
+    teachingIds: new Set(
+      [...sectionsById.values()].flatMap((section) =>
+        section.professors.map(({ id }) => id)
+      )
+    ),
     terms: termRows
       .map((term) => ({
         code: term.termCode,
@@ -295,16 +364,51 @@ export function updateCatalogSeats(
   }
 }
 
-export function professorRating(database: Database, id: ProfessorId) {
+const ratingColumns = {
+  count: count(),
+  difficulty: avg(professorRatings.difficulty),
+  quality: avg(professorRatings.quality),
+};
+
+/** One instructor's reviews, over all their courses or for a single one. */
+export function professorRating(
+  database: Database,
+  id: ProfessorId,
+  courseId?: CourseId
+) {
   const row = database
-    .select({
-      count: count(),
-      difficulty: avg(professorRatings.difficulty),
-      quality: avg(professorRatings.quality),
-    })
+    .select(ratingColumns)
     .from(professorRatings)
-    .where(and(eq(professorRatings.professorId, id)))
+    .where(
+      and(
+        eq(professorRatings.professorId, id),
+        courseId === undefined
+          ? undefined
+          : eq(professorRatings.courseId, courseId)
+      )
+    )
     .get();
 
   return row ? toRating(row) : EMPTY_RATING;
+}
+
+/** One or two answers would read as "100%" or "0%", which says too much. */
+const MIN_ANSWERS = 3;
+
+/** How many out of 100 would take this instructor again. */
+export function wouldTakeAgain(database: Database, id: ProfessorId) {
+  const row = database
+    .select({ answers: count(), share: avg(professorRatings.wouldTakeAgain) })
+    .from(professorRatings)
+    .where(
+      and(
+        eq(professorRatings.professorId, id),
+        isNotNull(professorRatings.wouldTakeAgain)
+      )
+    )
+    .get();
+
+  return row === undefined || row.share === null || row.answers < MIN_ANSWERS
+    ? null
+    : Math.round(Number(row.share) * 100);
 }

@@ -1,6 +1,12 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  getRouteApi,
+  Link,
+  notFound,
+} from "@tanstack/react-router";
 
+import { SharedNotFoundPage } from "@/components/shell/page-states";
 import { Button } from "@/components/ui/button";
 import { filterOptionsQuery } from "@/features/catalog/api/catalog";
 import { sharedScheduleQuery } from "@/features/schedule/api/schedules";
@@ -9,6 +15,7 @@ import { WeekGrid } from "@/features/schedule/components/week-grid";
 import { formatTerm } from "@/lib/format";
 
 const route = getRouteApi("/_app/s/$token");
+const MAX_TOKEN_LENGTH = 60;
 
 const SharedSchedulePage = () => {
   const { token } = route.useParams();
@@ -52,9 +59,15 @@ export const Route = createFileRoute("/_app/s/$token")({
     ],
   }),
   loader: async ({ context: { queryClient }, params }) => {
+    if (params.token.length === 0 || params.token.length > MAX_TOKEN_LENGTH) {
+      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
+      throw notFound();
+    }
+
     await queryClient.query({
       ...sharedScheduleQuery(params.token),
       staleTime: "static",
     });
   },
+  notFoundComponent: SharedNotFoundPage,
 });

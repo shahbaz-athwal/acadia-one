@@ -3,6 +3,7 @@ import {
   defaultStreamHandler,
 } from "@tanstack/react-start/server";
 
+import { compress } from "@/server/compress";
 import { startScheduler } from "@/server/jobs/scheduler";
 
 startScheduler();
@@ -18,10 +19,13 @@ export default {
 
     headers.set("Cache-Control", "private, no-store");
 
-    return new Response(response.body, {
-      headers,
-      status: response.status,
-      statusText: response.statusText,
-    });
+    return compress(
+      request,
+      new Response(response.body, {
+        headers,
+        status: response.status,
+        statusText: response.statusText,
+      })
+    );
   },
 };

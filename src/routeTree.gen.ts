@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppSplatRouteImport } from './routes/_app/$'
 import { Route as AppDegreeRouteImport } from './routes/_app/degree'
 import { Route as AppScheduleRouteImport } from './routes/_app/schedule'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
@@ -28,6 +29,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppSplatRoute = AppSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppDegreeRoute = AppDegreeRouteImport.update({
   id: '/degree',
@@ -72,6 +78,7 @@ const AppSTokenRoute = AppSTokenRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$': typeof AppSplatRoute
   '/degree': typeof AppDegreeRoute
   '/schedule': typeof AppScheduleRoute
   '/admin/login': typeof AdminLoginRoute
@@ -83,6 +90,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/$': typeof AppSplatRoute
   '/degree': typeof AppDegreeRoute
   '/schedule': typeof AppScheduleRoute
   '/admin/login': typeof AdminLoginRoute
@@ -96,6 +104,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/_app/$': typeof AppSplatRoute
   '/_app/degree': typeof AppDegreeRoute
   '/_app/schedule': typeof AppScheduleRoute
   '/admin/login': typeof AdminLoginRoute
@@ -109,6 +118,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/$'
     | '/degree'
     | '/schedule'
     | '/admin/login'
@@ -120,6 +130,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/$'
     | '/degree'
     | '/schedule'
     | '/admin/login'
@@ -132,6 +143,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_app'
+    | '/_app/$'
     | '/_app/degree'
     | '/_app/schedule'
     | '/admin/login'
@@ -164,6 +176,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/$': {
+      id: '/_app/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/degree': {
       id: '/_app/degree'
@@ -225,6 +244,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppSplatRoute: typeof AppSplatRoute
   AppDegreeRoute: typeof AppDegreeRoute
   AppScheduleRoute: typeof AppScheduleRoute
   AppCoursesCodeRoute: typeof AppCoursesCodeRoute
@@ -234,6 +254,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppSplatRoute: AppSplatRoute,
   AppDegreeRoute: AppDegreeRoute,
   AppScheduleRoute: AppScheduleRoute,
   AppCoursesCodeRoute: AppCoursesCodeRoute,

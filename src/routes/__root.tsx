@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { ErrorPage, NotFoundPage } from "@/components/shell/page-states";
 import { THEME_SCRIPT } from "@/components/shell/theme-toggle";
 import { ToastProvider } from "@/components/ui/toast";
+import { EARLY_CLICKS_SCRIPT } from "@/lib/early-clicks";
 import type { RouterContext } from "@/router";
 
 import css from "@/styles/globals.css?url";
@@ -19,6 +20,8 @@ const RootDocument = ({ children }: Readonly<{ children: ReactNode }>) => (
       <HeadContent />
       {/* oxlint-disable-next-line react/no-danger -- a constant string of ours. */}
       <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      {/* oxlint-disable-next-line react/no-danger -- a constant string of ours. */}
+      <script dangerouslySetInnerHTML={{ __html: EARLY_CLICKS_SCRIPT }} />
     </head>
     <body>
       <ToastProvider>{children}</ToastProvider>

@@ -25,6 +25,8 @@ import { withPortal } from "@/server/student/sign-in";
 import { getVisitor, requireVisitor } from "@/server/visitor/cookie";
 
 const NameSchema = z.string().trim().min(1).max(60);
+const MAX_SHARE_TOKEN = 60;
+const MAX_RAW_TOKEN = 500;
 
 const fetchSchedules = createServerFn({ method: "GET" }).handler(() => {
   const database = getDatabase();
@@ -147,8 +149,13 @@ export const setSharingFn = createServerFn({ method: "POST" })
   });
 
 const fetchSharedSchedule = createServerFn({ method: "GET" })
-  .validator(z.object({ token: z.string().max(60) }))
+  .validator(z.object({ token: z.string().max(MAX_RAW_TOKEN) }))
   .handler(({ data }) => {
+    if (data.token.length === 0 || data.token.length > MAX_SHARE_TOKEN) {
+      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
+      throw notFound();
+    }
+
     const shared = getSharedSchedule(getDatabase(), data.token);
 
     if (!shared) {

@@ -1,7 +1,7 @@
-/* oxlint-disable promise/prefer-await-to-then -- Zod's catch() sets a fallback; no promise is involved. */
+/* oxlint-disable promise/valid-params -- Zod's catch() takes a schema and a fallback; no promise is involved. */
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { schedulesQuery } from "@/features/schedule/api/schedules";
 
@@ -21,7 +21,7 @@ function read() {
   return snapshot;
 }
 
-const StoredSchema = z.record(z.string(), z.string()).catch({});
+const StoredSchema = z.catch(z.record(z.string(), z.string()), {});
 
 function parse(value: string): Partial<Record<string, string>> {
   try {
@@ -65,10 +65,16 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useActiveSchedule(termCode: string | null) {
-  const stored = useSyncExternalStore(subscribe, read, () => "{}");
-  const { data } = useQuery(schedulesQuery());
-  const forTerm = (data?.schedules ?? []).filter(
+type Schedules = Awaited<
+  ReturnType<NonNullable<ReturnType<typeof schedulesQuery>["queryFn"]>>
+>["schedules"];
+
+function pickActive(
+  schedules: Schedules,
+  termCode: string | null,
+  stored: string
+) {
+  const forTerm = schedules.filter(
     (schedule) => schedule.termCode === termCode
   );
   const activeId = termCode === null ? undefined : parse(stored)[termCode];
@@ -77,4 +83,16 @@ export function useActiveSchedule(termCode: string | null) {
     active: forTerm.find(({ id }) => id === activeId) ?? forTerm.at(0) ?? null,
     forTerm,
   };
+}
+
+/** The same choice as the hook makes, for loaders. */
+export function getActiveSchedule(schedules: Schedules, termCode: string) {
+  return pickActive(schedules, termCode, read()).active;
+}
+
+export function useActiveSchedule(termCode: string | null) {
+  const stored = useSyncExternalStore(subscribe, read, () => "{}");
+  const { data } = useQuery(schedulesQuery());
+
+  return pickActive(data?.schedules ?? [], termCode, stored);
 }

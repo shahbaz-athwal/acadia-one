@@ -1,4 +1,4 @@
-/* oxlint-disable promise/prefer-await-to-then -- Zod's catch() sets a fallback; no promise is involved. */
+/* oxlint-disable promise/valid-params -- Zod's catch() takes a schema and a fallback; no promise is involved. */
 import {
   useMutation,
   useQuery,
@@ -8,7 +8,7 @@ import {
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { CloudOffIcon, GraduationCapIcon, RefreshCwIcon } from "lucide-react";
 import { useMemo } from "react";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -281,6 +281,6 @@ export const Route = createFileRoute("/_app/degree")({
     await queryClient.query({ ...degreeQuery(), staleTime: "static" });
   },
   validateSearch: z.object({
-    view: z.enum(["plan", "grades", "what-if"]).optional().catch(UNSET),
+    view: z.catch(z.optional(z.enum(["plan", "grades", "what-if"])), UNSET),
   }),
 });

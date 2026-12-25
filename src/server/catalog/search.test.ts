@@ -1,7 +1,10 @@
 import { beforeEach, expect, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
+
 import type { Database } from "@/db";
 import {
+  courses as coursesTable,
   professors,
   sectionProfessors,
   sections as sectionsTable,
@@ -13,7 +16,7 @@ import {
   sectionId,
   seedCatalog,
 } from "../../../test/fixtures";
-import { getCatalog } from "./index-data";
+import { getCatalog, invalidateCatalog } from "./index-data";
 import { searchCourses } from "./search";
 import type { CourseFilters } from "./search";
 
@@ -62,7 +65,9 @@ function find(filters: Partial<CourseFilters>) {
     days: [],
     departments: [],
     endsBefore: null,
+    fitsAround: [],
     levels: [],
+    noPrerequisites: false,
     openOnly: false,
     page: 1,
     professorId: null,
@@ -137,4 +142,66 @@ test("an instructor only counts in the term being searched", () => {
 test("a class with no end time is not known to end before anything", () => {
   database.update(sectionsTable).set({ classEnd: null }).run();
   expect(find({ endsBefore: THREE, term: "2027WI" })).toEqual([]);
+});
+
+test("classes that overlap the schedule are left out, but not its own", () => {
+  // "a" is Monday and Wednesday from nine to ten.
+  const found = find({ fitsAround: [sectionId("a")], query: "1113" });
+
+  expect(found).toEqual([["COMP-1113", "a", "b"]]);
+  // "d" is at the same time as "a", in another term.
+  expect(find({ fitsAround: [sectionId("a")], query: "2113" })).toEqual([
+    ["COMP-2113", "d"],
+  ]);
+
+  database
+    .update(sectionsTable)
+    .set({ classEnd: TEN, classStart: NINE, days: [3] })
+    .where(eq(sectionsTable.id, sectionId("c")))
+    .run();
+  invalidateCatalog(database);
+  expect(
+    find({ fitsAround: [sectionId("a")], query: "3343", term: "2027WI" })
+  ).toEqual([]);
+});
+
+function setCourse(
+  code: string,
+  values: Partial<typeof coursesTable.$inferInsert>
+) {
+  database
+    .update(coursesTable)
+    .set(values)
+    .where(eq(coursesTable.code, code))
+    .run();
+}
+
+test("a prerequisite counts wherever Acadia wrote it down", () => {
+  setCourse("COMP-3343", {
+    requisites: [
+      { codes: ["COMP-1113"], textExtension: "- Must be completed prior" },
+    ],
+  });
+  setCourse("COMP-2113", { description: "More. Prerequisite(s): COMP 1113." });
+  // Neither of these stops anybody from taking the course.
+  setCourse("COMP-1113", {
+    description: "Start here. Prerequisite: None.",
+    requisites: [
+      {
+        codes: ["COMP-1110L"],
+        textExtension: "- Must be taken at the same time",
+      },
+    ],
+  });
+
+  expect(find({ noPrerequisites: true }).map(([code]) => code)).toEqual([
+    "COMP-1113",
+    "COMP-1110L",
+  ]);
+});
+
+test("level 5 is every graduate course", () => {
+  database.update(coursesTable).set({ academicLevel: 6 }).run();
+  expect(find({ levels: [5] })).toHaveLength(4);
+  expect(find({ levels: [4] })).toEqual([]);
 });

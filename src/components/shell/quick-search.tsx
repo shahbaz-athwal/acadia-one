@@ -1,45 +1,47 @@
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { BookOpenIcon, SearchIcon, UserIcon } from "lucide-react";
-import { useDeferredValue, useEffect, useState } from "react";
+import { SearchIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Command,
-  CommandDialog,
-  CommandDialogPopup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandPanel,
-} from "@/components/ui/command";
 import { Kbd } from "@/components/ui/kbd";
-import { quickSearchQuery } from "@/features/catalog/api/catalog";
+import { toastManager } from "@/components/ui/toast";
+import { SEARCH_LIMITS } from "@/features/catalog/api/catalog";
+import { lazyPart, LazySlot, usePreload } from "@/lib/lazy-part";
 
-interface Result {
-  readonly detail: string;
-  readonly id: string;
-  readonly kind: "course" | "professor";
-  readonly label: string;
-}
+const { Part: QuickSearchDialog, preload } = lazyPart(async () => {
+  const { QuickSearchDialog: component } =
+    await import("./quick-search-dialog");
 
-const MIN_QUERY = 2;
+  return component;
+});
 
 export const QuickSearch = () => {
-  const navigate = useNavigate();
-  const [isOpen, setIsOpen] = useState(false);
+  const [dialog, setDialog] = useState<"unused" | "closed" | "open">("unused");
+
   const [query, setQuery] = useState("");
-  const deferred = useDeferredValue(query.trim());
-  const { data, isError } = useQuery({
-    ...quickSearchQuery(deferred),
-    enabled: deferred.length >= MIN_QUERY,
-  });
+  const isOpen = dialog === "open";
+
+  usePreload(preload);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+      const hasModifier = event.metaKey || event.ctrlKey;
+
+      if (event.key.toLowerCase() === "k" && hasModifier) {
         event.preventDefault();
-        setIsOpen((open) => !open);
+        setQuery("");
+        setDialog(isOpen ? "closed" : "open");
+      } else if (
+        // People type right after the shortcut, before the dialog has focus.
+        isOpen &&
+        event.key.length === 1 &&
+        !hasModifier &&
+        !event.altKey &&
+        !document.activeElement?.closest("[role=dialog]")
+      ) {
+        event.preventDefault();
+        setQuery((current) =>
+          (current + event.key).slice(0, SEARCH_LIMITS.query)
+        );
       }
     };
 
@@ -48,49 +50,17 @@ export const QuickSearch = () => {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
-
-  const results: Result[] =
-    deferred.length < MIN_QUERY || !data
-      ? []
-      : [
-          ...data.courses.map(({ code, title }) => ({
-            detail: title,
-            id: code,
-            kind: "course" as const,
-            label: code,
-          })),
-          ...data.professors.map(({ id, name }) => ({
-            detail: "Instructor",
-            id,
-            kind: "professor" as const,
-            label: name,
-          })),
-        ];
-
-  const open = async (result: Result) => {
-    setIsOpen(false);
-    setQuery("");
-    await (result.kind === "course"
-      ? navigate({ params: { code: result.id }, to: "/courses/$code" })
-      : navigate({ params: { id: result.id }, to: "/professors/$id" }));
-  };
-
-  let hint = "Type a course code, title or instructor.";
-
-  if (isError) {
-    hint = "Search isn't responding. Try again in a moment.";
-  } else if (data && deferred.length >= MIN_QUERY) {
-    hint = `Nothing matches “${deferred}”.`;
-  }
+  }, [isOpen]);
 
   return (
     <>
       <Button
+        aria-haspopup="dialog"
         aria-label="Search courses and instructors"
         className="text-muted-foreground justify-start max-sm:size-9 max-sm:justify-center max-sm:px-0 sm:w-56 lg:w-72"
         onClick={() => {
-          setIsOpen(true);
+          setQuery("");
+          setDialog("open");
         }}
         variant="outline"
       >
@@ -98,51 +68,27 @@ export const QuickSearch = () => {
         <span className="flex-1 text-left max-sm:hidden">Search</span>
         <Kbd className="max-sm:hidden">⌘K</Kbd>
       </Button>
-      <CommandDialog onOpenChange={setIsOpen} open={isOpen}>
-        <CommandDialogPopup aria-label="Search">
-          <Command
-            filter={null}
-            items={results}
-            onValueChange={setQuery}
-            value={query}
-          >
-            <CommandInput placeholder="Search courses and instructors" />
-            <CommandPanel>
-              {results.length === 0 ? (
-                <p className="text-muted-foreground px-4 py-8 text-center text-sm">
-                  {hint}
-                </p>
-              ) : (
-                <CommandList>
-                  {(item: Result) => (
-                    <CommandItem
-                      key={`${item.kind}:${item.id}`}
-                      onClick={() => {
-                        void open(item);
-                      }}
-                      value={item}
-                    >
-                      <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                        {item.kind === "course" ? (
-                          <BookOpenIcon className="size-4 shrink-0 opacity-60" />
-                        ) : (
-                          <UserIcon className="size-4 shrink-0 opacity-60" />
-                        )}
-                        <span className="shrink-0 font-medium">
-                          {item.label}
-                        </span>
-                        <span className="text-muted-foreground truncate">
-                          {item.detail}
-                        </span>
-                      </span>
-                    </CommandItem>
-                  )}
-                </CommandList>
-              )}
-            </CommandPanel>
-          </Command>
-        </CommandDialogPopup>
-      </CommandDialog>
+      {dialog === "unused" ? null : (
+        <LazySlot
+          onError={() => {
+            setDialog("unused");
+            toastManager.add({
+              description: "Check your connection and try again.",
+              title: "Search didn't open",
+              type: "error",
+            });
+          }}
+        >
+          <QuickSearchDialog
+            isOpen={isOpen}
+            onOpenChange={(next) => {
+              setDialog(next ? "open" : "closed");
+            }}
+            onQueryChange={setQuery}
+            query={query}
+          />
+        </LazySlot>
+      )}
     </>
   );
 };

@@ -5,23 +5,36 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db";
-import { ProfessorIdSchema } from "@/db/ids";
+import { ProfessorIdSchema, SectionIdSchema } from "@/db/ids";
 import {
   professorDepartments,
   professorRatings,
   professors,
 } from "@/db/schema";
-import { getCatalog, professorRating } from "@/server/catalog/index-data";
-import { SCORE, scoreCourse, searchCourses } from "@/server/catalog/search";
+import type { InstructorComparison } from "@/features/catalog/types";
+import { MAX_SECTIONS_PER_SCHEDULE } from "@/features/schedule/rules";
+import { hasEnded } from "@/lib/format";
+import { nonBlank } from "@/lib/text";
+import {
+  coursesUnlockedBy,
+  getCatalog,
+  professorRating,
+  wouldTakeAgain,
+} from "@/server/catalog/index-data";
+import type { CatalogIndex } from "@/server/catalog/index-data";
+import { toReview } from "@/server/catalog/reviews";
+import { quickSearch, searchCourses } from "@/server/catalog/search";
 import { seatChecker } from "@/server/seats/live";
 
-const REVIEW_LIMIT = 60;
-const QUICK_COURSES = 7;
-const QUICK_PROFESSORS = 4;
+/** More than anybody has today, so it only guards against surprises. */
+const REVIEW_LIMIT = 200;
 const MINUTE_MS = 60_000;
 
 /** The page trims a link to these, so a long one still opens. */
 export const SEARCH_LIMITS = { items: 40, query: 120, value: 60 } as const;
+const MAX_COURSE_CODE = 20;
+/** Caps raw route params on the server; anything past the real limit is a 404. */
+const MAX_RAW_PARAM = 500;
 
 const Values = z.string().max(SEARCH_LIMITS.value);
 
@@ -29,12 +42,14 @@ const FiltersSchema = z.object({
   days: z.array(z.number()).max(SEARCH_LIMITS.items),
   departments: z.array(Values).max(SEARCH_LIMITS.items),
   endsBefore: z.number().nullable(),
+  fitsAround: z.array(SectionIdSchema).max(MAX_SECTIONS_PER_SCHEDULE),
   levels: z.array(z.number()).max(SEARCH_LIMITS.items),
+  noPrerequisites: z.boolean(),
   openOnly: z.boolean(),
   page: z.number(),
   professorId: ProfessorIdSchema.nullable(),
   query: z.string().max(SEARCH_LIMITS.query),
-  sort: z.enum(["relevance", "rating"]),
+  sort: z.enum(["relevance", "rating", "difficulty"]),
   startsAfter: z.number().nullable(),
   term: Values.nullable(),
 });
@@ -55,17 +70,33 @@ export const coursesQuery = (input: CourseSearchInput) =>
 
 const fetchFilterOptions = createServerFn({ method: "GET" }).handler(() => {
   const catalog = getCatalog(getDatabase());
-  const teaching = new Set(
-    [...catalog.sectionsById.values()].flatMap((section) =>
-      section.professors.map(({ id }) => id)
-    )
-  );
+  const termsByDepartment = new Map<string, Set<string>>();
+
+  for (const course of catalog.courses) {
+    const running =
+      termsByDepartment.get(course.departmentPrefix) ?? new Set<string>();
+
+    for (const { termCode } of course.sections) {
+      running.add(termCode);
+    }
+
+    termsByDepartment.set(course.departmentPrefix, running);
+  }
 
   return {
-    departments: catalog.departments,
-    professors: [...teaching]
+    departments: catalog.departments.map(({ name, prefix }) => ({
+      name,
+      prefix,
+      /** Terms this subject has a section in. */
+      terms: [...(termsByDepartment.get(prefix) ?? [])],
+    })),
+    professors: [...catalog.teachingIds]
       .map((id) => ({ id, name: catalog.professorNames.get(id) ?? "" }))
       .toSorted((left, right) => left.name.localeCompare(right.name)),
+    /** Without any, "Hide full sections" would hide nothing. */
+    hasSeatCounts: [...catalog.sectionsById.values()].some(
+      ({ seats }) => seats !== null
+    ),
     terms: catalog.terms,
   };
 });
@@ -77,54 +108,92 @@ export const filterOptionsQuery = () =>
     staleTime: 10 * MINUTE_MS,
   });
 
+const reviewColumns = {
+  comment: professorRatings.comment,
+  difficulty: professorRatings.difficulty,
+  gradeReceived: professorRatings.gradeReceived,
+  id: professorRatings.id,
+  postedAt: professorRatings.postedAt,
+  quality: professorRatings.quality,
+  tags: professorRatings.tags,
+  wouldTakeAgain: professorRatings.wouldTakeAgain,
+};
+
+/** `comp 1113` and `COMP1113` in an address are the course they look like. */
+function findCourse(catalog: CatalogIndex, code: string) {
+  const [, prefix = "", number = ""] =
+    /^\s*(?<prefix>[a-z]+)[\s_-]*(?<number>\w+)\s*$/iu.exec(code) ?? [];
+
+  return (
+    catalog.coursesByCode.get(code.toUpperCase()) ??
+    catalog.coursesByCode.get(`${prefix}-${number}`.toUpperCase())
+  );
+}
+
+const isRunning = (
+  { sections }: { readonly sections: readonly { readonly termCode: string }[] },
+  openTerms: ReadonlySet<string>
+) => sections.some(({ termCode }) => openTerms.has(termCode));
+
 const fetchCourse = createServerFn({ method: "GET" })
-  .validator(z.object({ code: z.string().max(20) }))
+  .validator(z.object({ code: z.string().max(MAX_RAW_PARAM) }))
   .handler(({ data }) => {
+    if (data.code.length > MAX_COURSE_CODE) {
+      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
+      throw notFound();
+    }
+
     const database = getDatabase();
     const catalog = getCatalog(database);
-    const course = catalog.coursesByCode.get(data.code.toUpperCase());
+    const course = findCourse(catalog, data.code);
 
     if (!course) {
       // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
       throw notFound();
     }
 
-    const reviews = database
-      .select({
-        comment: professorRatings.comment,
-        difficulty: professorRatings.difficulty,
-        grade: professorRatings.gradeReceived,
-        id: professorRatings.id,
-        postedAt: professorRatings.postedAt,
-        professorId: professorRatings.professorId,
-        professorName: professors.name,
-        quality: professorRatings.quality,
-        tags: professorRatings.tags,
-      })
-      .from(professorRatings)
-      .innerJoin(professors, eq(professors.id, professorRatings.professorId))
-      .where(eq(professorRatings.courseId, course.id))
-      .orderBy(desc(professorRatings.postedAt))
-      .limit(REVIEW_LIMIT)
-      .all();
-    const link = (code: string) => {
-      const linked = catalog.coursesByCode.get(code);
-
-      return linked ? { code, title: linked.title } : null;
-    };
+    const openTerms = new Set(
+      catalog.terms.filter((term) => !hasEnded(term)).map(({ code }) => code)
+    );
+    // Who can be chosen now. Finished terms only count when nobody can.
+    const teaching = new Map(
+      (isRunning(course, openTerms)
+        ? course.sections.filter(({ termCode }) => openTerms.has(termCode))
+        : course.sections
+      ).flatMap(({ professors: list }) =>
+        list.map(({ id, name }) => [id, name] as const)
+      )
+    );
 
     return {
       course,
-      reviews,
-      /** Codes that exist, so the page never links to a retired course. */
-      linkedCourses: course.requisites
-        .flatMap(({ codes }) => codes)
-        .flatMap((code) => link(code) ?? []),
-      unlocks: catalog.courses
-        .filter(({ requisites }) =>
-          requisites.some(({ codes }) => codes.includes(course.code))
-        )
-        .map(({ code, title }) => ({ code, title })),
+      instructors: [...teaching]
+        .map(([id, name]): InstructorComparison => ({
+          id,
+          inThisCourse: professorRating(database, id, course.id),
+          name,
+          overall: professorRating(database, id),
+          wouldTakeAgain: wouldTakeAgain(database, id),
+        }))
+        .toSorted((left, right) => left.name.localeCompare(right.name)),
+      reviews: database
+        .select({ ...reviewColumns, professorId: professorRatings.professorId })
+        .from(professorRatings)
+        .where(eq(professorRatings.courseId, course.id))
+        .orderBy(desc(professorRatings.postedAt))
+        .limit(REVIEW_LIMIT)
+        .all()
+        .map(({ professorId, ...row }) => ({
+          ...toReview(row),
+          instructor: {
+            id: professorId,
+            name: catalog.professorNames.get(professorId) ?? "",
+          },
+        })),
+      unlocks: coursesUnlockedBy(catalog, course.code).map((next) => ({
+        code: next.code,
+        title: next.title,
+      })),
     };
   });
 
@@ -163,14 +232,22 @@ export const liveSeatsQuery = (code: string) =>
   });
 
 const fetchProfessor = createServerFn({ method: "GET" })
-  .validator(z.object({ id: ProfessorIdSchema }))
+  .validator(z.object({ id: z.string().max(MAX_RAW_PARAM) }))
   .handler(({ data }) => {
+    const parsedId = ProfessorIdSchema.safeParse(data.id);
+
+    if (!parsedId.success) {
+      // oxlint-disable-next-line typescript/only-throw-error -- how TanStack Router signals a 404.
+      throw notFound();
+    }
+
+    const professorId = parsedId.data;
     const database = getDatabase();
     const catalog = getCatalog(database);
     const row = database
       .select()
       .from(professors)
-      .where(eq(professors.id, data.id))
+      .where(eq(professors.id, professorId))
       .get();
 
     if (!row) {
@@ -182,7 +259,7 @@ const fetchProfessor = createServerFn({ method: "GET" })
       database
         .select({ prefix: professorDepartments.departmentPrefix })
         .from(professorDepartments)
-        .where(eq(professorDepartments.professorId, data.id))
+        .where(eq(professorDepartments.professorId, professorId))
         .all()
         .map(({ prefix }) => prefix)
     );
@@ -193,27 +270,30 @@ const fetchProfessor = createServerFn({ method: "GET" })
         .map(({ name }) => name),
       id: row.id,
       name: catalog.professorNames.get(row.id) ?? row.name,
-      rating: professorRating(database, data.id),
+      rating: professorRating(database, professorId),
       reviews: database
         .select({
-          comment: professorRatings.comment,
+          ...reviewColumns,
           courseCode: professorRatings.courseCode,
-          difficulty: professorRatings.difficulty,
-          grade: professorRatings.gradeReceived,
-          id: professorRatings.id,
-          postedAt: professorRatings.postedAt,
-          quality: professorRatings.quality,
-          tags: professorRatings.tags,
+          courseCodeRaw: professorRatings.courseCodeRaw,
         })
         .from(professorRatings)
-        .where(eq(professorRatings.professorId, data.id))
+        .where(eq(professorRatings.professorId, professorId))
         .orderBy(desc(professorRatings.postedAt))
         .limit(REVIEW_LIMIT)
-        .all(),
+        .all()
+        .map(({ courseCode, courseCodeRaw, ...review }) => ({
+          ...toReview(review),
+          /** What the student typed. Old and misspelled codes lead nowhere. */
+          course: nonBlank(courseCode ?? courseCodeRaw),
+          isCourseKnown:
+            courseCode !== null && catalog.coursesByCode.has(courseCode),
+        })),
       rmpLegacyId: row.rmpLegacyId,
       sections: [...catalog.sectionsById.values()].filter((section) =>
-        section.professors.some(({ id }) => id === data.id)
+        section.professors.some(({ id }) => id === professorId)
       ),
+      wouldTakeAgain: wouldTakeAgain(database, professorId),
     };
   });
 
@@ -225,41 +305,8 @@ export const professorQuery = (id: string) =>
   });
 
 const fetchQuickSearch = createServerFn({ method: "GET" })
-  .validator(z.object({ query: z.string().max(120) }))
-  .handler(({ data }) => {
-    const catalog = getCatalog(getDatabase());
-    const query = data.query.trim();
-
-    if (query.length < 2) {
-      return { courses: [], professors: [] };
-    }
-
-    const words = query.toLowerCase().split(/\s+/u);
-
-    const professorMatches = [...catalog.professorNames]
-      .filter(([, name]) =>
-        words.every((word) => name.toLowerCase().includes(word))
-      )
-      .slice(0, QUICK_PROFESSORS)
-      .map(([id, name]) => ({ id, name }));
-    // Someone typing a name wants the person, not everything they teach.
-    const minimum = professorMatches.length > 0 ? SCORE.professor + 1 : 1;
-
-    return {
-      courses: catalog.courses
-        .map((course) => ({
-          course,
-          // Running courses first among equally good matches.
-          score:
-            scoreCourse(course, query) + (course.sections.length > 0 ? 1 : 0),
-        }))
-        .filter(({ score }) => score > minimum)
-        .toSorted((left, right) => right.score - left.score)
-        .slice(0, QUICK_COURSES)
-        .map(({ course }) => ({ code: course.code, title: course.title })),
-      professors: professorMatches,
-    };
-  });
+  .validator(z.object({ query: z.string().max(SEARCH_LIMITS.query) }))
+  .handler(({ data }) => quickSearch(getCatalog(getDatabase()), data.query));
 
 export const quickSearchQuery = (query: string) =>
   queryOptions({

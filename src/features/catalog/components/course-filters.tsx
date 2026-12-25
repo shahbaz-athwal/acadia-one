@@ -1,5 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,7 +22,9 @@ import {
 } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { filterOptionsQuery } from "@/features/catalog/api/catalog";
+import { countFilters } from "@/features/catalog/search-params";
 import type { CourseSearch } from "@/features/catalog/search-params";
+import { useActiveSchedule } from "@/features/schedule/components/use-active-schedule";
 import { formatTerm, formatTime, LONG_DAYS } from "@/lib/format";
 
 const WEEKDAYS = [1, 2, 3, 4, 5];
@@ -91,11 +94,17 @@ const TimeSelect = ({
   onChange: (value: number | undefined) => void;
   value: number | undefined;
 }) => {
+  const times = HOURS.map((hour) => hour * HOUR);
+  // A link can hold a time that is not on the hour.
+  const choices =
+    value === undefined || times.includes(value)
+      ? times
+      : [...times, value].toSorted((left, right) => left - right);
   const items = [
     { label: "Any", value: ANY },
-    ...HOURS.map((hour) => ({
-      label: formatTime(hour * HOUR),
-      value: String(hour * HOUR),
+    ...choices.map((time) => ({
+      label: formatTime(time),
+      value: String(time),
     })),
   ];
 
@@ -121,6 +130,29 @@ const TimeSelect = ({
   );
 };
 
+const FilterCheckbox = ({
+  id,
+  isChecked,
+  label,
+  onChange,
+}: {
+  id: string;
+  isChecked: boolean;
+  label: string;
+  onChange: (isChecked: true | undefined) => void;
+}) => (
+  <div className="flex items-center gap-2">
+    <Checkbox
+      checked={isChecked}
+      id={id}
+      onCheckedChange={(checked) => {
+        onChange(checked || undefined);
+      }}
+    />
+    <Label htmlFor={id}>{label}</Label>
+  </div>
+);
+
 export const CourseFilters = ({
   search,
   term,
@@ -130,6 +162,11 @@ export const CourseFilters = ({
 }) => {
   const navigate = useNavigate({ from: "/courses/" });
   const { data } = useSuspenseQuery(filterOptionsQuery());
+  const { active } = useActiveSchedule(term);
+  const hasSchedule = (active?.entries.length ?? 0) > 0;
+  const activeSearch = hasSchedule ? search : { ...search, fits: undefined };
+  // The page can hold these twice: next to the results and in the sheet.
+  const idPrefix = useId();
   const update = (changes: Partial<CourseSearch>) => {
     void navigate({
       replace: true,
@@ -173,10 +210,17 @@ export const CourseFilters = ({
           onChange={(value) => {
             update({ dept: value === undefined ? undefined : [value] });
           }}
-          options={data.departments.map(({ name, prefix }) => ({
-            label: `${name} (${prefix})`,
-            value: prefix,
-          }))}
+          options={data.departments
+            .filter(
+              ({ prefix, terms }) =>
+                term === "all" ||
+                terms.includes(term) ||
+                prefix === search.dept?.[0]
+            )
+            .map(({ name, prefix }) => ({
+              label: `${name} (${prefix})`,
+              value: prefix,
+            }))}
           value={search.dept?.[0]}
         />
       </FilterGroup>
@@ -209,11 +253,11 @@ export const CourseFilters = ({
         >
           {LEVELS.map((level) => (
             <ToggleGroupItem
-              aria-label={`${level}000 level`}
+              aria-label={`${level}000 level${level === 5 ? " and up" : ""}`}
               key={level}
               value={String(level)}
             >
-              {level}
+              {level === 5 ? "5+" : level}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -261,28 +305,51 @@ export const CourseFilters = ({
         </div>
       </FilterGroup>
 
-      <div className="flex items-center gap-2">
-        <Checkbox
-          checked={search.open ?? false}
-          id="open-only"
-          onCheckedChange={(checked) => {
-            update({ open: checked || undefined });
+      <div className="flex flex-col gap-3">
+        {hasSchedule ? (
+          <FilterCheckbox
+            id={`${idPrefix}fits`}
+            isChecked={search.fits ?? false}
+            label="Fits my schedule"
+            onChange={(fits) => {
+              update({ fits });
+            }}
+          />
+        ) : null}
+        <FilterCheckbox
+          id={`${idPrefix}noreq`}
+          isChecked={search.noreq ?? false}
+          label="No prerequisites"
+          onChange={(noreq) => {
+            update({ noreq });
           }}
         />
-        <Label htmlFor="open-only">Hide full sections</Label>
+        {data.hasSeatCounts || search.open ? (
+          <FilterCheckbox
+            id={`${idPrefix}open`}
+            isChecked={search.open ?? false}
+            label="Hide full sections"
+            onChange={(open) => {
+              update({ open });
+            }}
+          />
+        ) : null}
       </div>
 
-      <Button
-        onClick={() => {
-          void navigate({
-            replace: true,
-            search: { q: search.q, term: search.term },
-          });
-        }}
-        variant="outline"
-      >
-        Clear filters
-      </Button>
+      {countFilters(activeSearch) > 0 ? (
+        <Button
+          onClick={() => {
+            void navigate({
+              replace: true,
+              resetScroll: false,
+              search: { q: search.q, sort: search.sort, term: search.term },
+            });
+          }}
+          variant="outline"
+        >
+          Clear filters
+        </Button>
+      ) : null}
     </div>
   );
 };

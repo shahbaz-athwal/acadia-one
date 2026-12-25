@@ -56,6 +56,7 @@ beforeEach(() => {
         start: NINE + 30,
       },
       { course: "COMP-2203", days: [1], end: ELEVEN, id: "c1", start: TEN },
+      { course: "COMP-2200L", id: "c1lab" },
       { available: 0, course: "COMP-3343", id: "full" },
       {
         course: "COMP-3403",

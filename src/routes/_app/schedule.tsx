@@ -1,4 +1,4 @@
-/* oxlint-disable promise/prefer-await-to-then -- Zod's catch() sets a fallback; no promise is involved. */
+/* oxlint-disable promise/valid-params -- Zod's catch() takes a schema and a fallback; no promise is involved. */
 import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
@@ -16,7 +16,7 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
-import { z } from "zod";
+import { z } from "zod/mini";
 
 import {
   AlertDialog,
@@ -359,6 +359,6 @@ export const Route = createFileRoute("/_app/schedule")({
   component: SchedulePage,
   head: () => ({ meta: [{ title: "Schedule · Acadia One" }] }),
   validateSearch: z.object({
-    term: z.string().max(20).optional().catch(UNSET),
+    term: z.catch(z.optional(z.string().check(z.maxLength(20))), UNSET),
   }),
 });

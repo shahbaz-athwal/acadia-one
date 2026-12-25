@@ -2,16 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import type { SectionView } from "@/features/catalog/types";
 import {
@@ -20,7 +10,6 @@ import {
   schedulesQuery,
 } from "@/features/schedule/api/schedules";
 import {
-  describeConflict,
   describeRejection,
   describeWarning,
 } from "@/features/schedule/messages";
@@ -29,6 +18,13 @@ import type {
   AddConflict,
   ConflictResolution,
 } from "@/features/schedule/rules";
+import { lazyPart, LazySlot, usePreload } from "@/lib/lazy-part";
+
+const { Part: ConflictDialog, preload } = lazyPart(async () => {
+  const { ConflictDialog: component } = await import("./conflict-dialog");
+
+  return component;
+});
 
 interface AddRequest {
   readonly resolution?: ConflictResolution;
@@ -64,6 +60,8 @@ export const AddSectionProvider = ({ children }: { children: ReactNode }) => {
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<PendingConflict | null>(null);
   const [isAsking, setIsAsking] = useState(false);
+
+  usePreload(preload);
 
   const refresh = async () => {
     await queryClient.invalidateQueries({
@@ -163,9 +161,6 @@ export const AddSectionProvider = ({ children }: { children: ReactNode }) => {
     setIsAsking(false);
   };
 
-  const isSwap =
-    pending?.conflicts.some(({ kind }) => kind === "same_course") ?? false;
-
   return (
     <AddSectionContext
       value={{
@@ -181,38 +176,26 @@ export const AddSectionProvider = ({ children }: { children: ReactNode }) => {
       }}
     >
       {children}
-      <AlertDialog onOpenChange={setIsAsking} open={isAsking}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {isSwap ? "Switch sections?" : "This overlaps your schedule"}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {pending?.conflicts.map(describeConflict).join(" ")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="ghost" />}>
-              Cancel
-            </AlertDialogClose>
-            <Button
-              onClick={() => {
-                resolve("keep_both");
-              }}
-              variant="outline"
-            >
-              Keep both
-            </Button>
-            <Button
-              onClick={() => {
-                resolve("replace");
-              }}
-            >
-              {isSwap ? "Switch" : "Replace"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {pending ? (
+        <LazySlot
+          onError={() => {
+            setIsAsking(false);
+            setPending(null);
+            toastManager.add({
+              description: "Check your connection and try again.",
+              title: "Couldn't open the conflict check",
+              type: "error",
+            });
+          }}
+        >
+          <ConflictDialog
+            conflicts={pending.conflicts}
+            isOpen={isAsking}
+            onOpenChange={setIsAsking}
+            onResolve={resolve}
+          />
+        </LazySlot>
+      ) : null}
     </AddSectionContext>
   );
 };

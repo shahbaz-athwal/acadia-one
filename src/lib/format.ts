@@ -25,16 +25,48 @@ export function formatDays(days: readonly number[]) {
   return days.map((day) => SHORT_DAYS[day] ?? "").join(" ");
 }
 
-export function formatMeeting({ days, end, start }: Meeting) {
-  if (start === null || end === null || days.length === 0) {
-    return "Time not set";
+/** Says what is known, since Acadia often fills in only half of it. */
+export function formatMeeting({ days, end, isOnline, start }: Meeting) {
+  if (start === null) {
+    if (days.length > 0) {
+      return `${formatDays(days)} · Time not set`;
+    }
+
+    return isOnline ? "No set times" : "Time not set";
   }
 
-  return `${formatDays(days)} · ${formatTime(start)} – ${formatTime(end)}`;
+  const time =
+    end === null
+      ? formatTime(start)
+      : `${formatTime(start)} – ${formatTime(end)}`;
+
+  return days.length === 0
+    ? `${time} · Days not set`
+    : `${formatDays(days)} · ${time}`;
 }
 
 export function formatPlace({ isOnline, location }: Meeting) {
   return isOnline ? "Online" : (location ?? "Room not set");
+}
+
+/** One line per time. Two rooms at the same time share a line. */
+export function groupMeetings(meetings: readonly Meeting[]) {
+  const places = new Map<string, string[]>();
+
+  for (const meeting of meetings) {
+    const time = formatMeeting(meeting);
+    const place = formatPlace(meeting);
+    const known = places.get(time) ?? [];
+
+    if (!known.includes(place)) {
+      places.set(time, [...known, place]);
+    }
+  }
+
+  return [...places].map(([time, rooms]) => ({
+    place: rooms.join(", "),
+    time,
+  }));
 }
 
 /** `2027 Winter` reads better the other way round. */
