@@ -93,11 +93,22 @@ export const TermPlanner = ({ currentTerm }: { currentTerm: string }) => {
   const queryClient = useQueryClient();
   const { data } = useSuspenseQuery(degreeQuery());
   const setPlanned = useMutation({
-    mutationFn: async (input: {
-      courseCode: string;
-      termKey: string | null;
-    }) => {
-      await setPlannedCourseFn({ data: input });
+    mutationFn: async (input: { courseCode: string; termKey: string | null }) =>
+      await setPlannedCourseFn({ data: input }),
+    onSuccess: (outcome) => {
+      if (outcome !== "saved") {
+        toastManager.add({
+          description:
+            outcome === "limit_reached"
+              ? "Remove one you no longer need, then add this again."
+              : "Acadia may have retired it. Pick another course.",
+          title:
+            outcome === "limit_reached"
+              ? "Your plan is full"
+              : "This course no longer exists",
+          type: "error",
+        });
+      }
     },
     onError: () => {
       toastManager.add({

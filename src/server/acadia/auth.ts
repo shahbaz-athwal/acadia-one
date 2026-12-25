@@ -47,10 +47,27 @@ function extractHtmlTitle(html: string | undefined) {
   return title?.replaceAll(/\s+/gu, " ").trim() ?? null;
 }
 
+const NEVER_CONNECTED: ReadonlySet<unknown> = new Set([
+  "ConnectionRefused",
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "FailedToOpenSocket",
+]);
+
+/** A timeout is not in the list: Acadia may still have read the password. */
+function neverConnected(error: unknown) {
+  const cause = error instanceof Error ? error.cause : null;
+
+  return (
+    cause instanceof Error && NEVER_CONNECTED.has(Reflect.get(cause, "code"))
+  );
+}
+
 function toNetworkFailure(operation: string) {
-  return (): AcadiaAuthError =>
+  return (error: unknown): AcadiaAuthError =>
     acadiaFailure(operation, {
       message: "Unable to reach Acadia authentication.",
+      neverSent: neverConnected(error),
       type: "network_failure",
     });
 }

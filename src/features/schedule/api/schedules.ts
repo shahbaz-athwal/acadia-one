@@ -19,7 +19,8 @@ import {
   renameSchedule,
   setSharing,
 } from "@/server/schedule/service";
-import { sendSectionsToPlan } from "@/server/student/plan-sync";
+import { sendAlone, sendSectionsToPlan } from "@/server/student/plan-sync";
+import type { PlanPortal } from "@/server/student/plan-sync";
 import { withPortal } from "@/server/student/sign-in";
 import { getVisitor, requireVisitor } from "@/server/visitor/cookie";
 
@@ -168,6 +169,8 @@ export type SendToPlanOutcome =
   | { readonly status: "sent"; readonly results: PlanSectionResult[] }
   | { readonly status: "sign_in"; readonly reason: SignInReason }
   | { readonly status: "portal_unreachable" }
+  /** Another tab or device of this student is sending right now. */
+  | { readonly status: "already_sending" }
   | { readonly status: "disabled" }
   | { readonly status: "schedule_not_found" };
 
@@ -186,22 +189,27 @@ export const sendToPlanFn = createServerFn({ method: "POST" })
         )
       : undefined;
 
-    if (!schedule) {
+    if (!(visitor && schedule)) {
       return { status: "schedule_not_found" };
     }
 
-    const outcome = await sendSectionsToPlan(
-      {
-        addSection: async (request) =>
-          await withPortal(database, visitor, ({ extractor }) =>
-            extractor.addPlanSection(request)
-          ),
-        getPlan: async () =>
-          await withPortal(database, visitor, ({ extractor, studentId }) =>
-            extractor.getDegreePlan(studentId)
-          ),
-      },
-      schedule.entries.flatMap(({ section }) => (section ? [section] : []))
+    const portal: PlanPortal = {
+      addSection: async (request) =>
+        await withPortal(database, visitor, ({ extractor }) =>
+          extractor.addPlanSection(request)
+        ),
+      getPlan: async () =>
+        await withPortal(database, visitor, ({ extractor, studentId }) =>
+          extractor.getDegreePlan(studentId)
+        ),
+    };
+    const outcome = await sendAlone(
+      visitor.profileId,
+      async () =>
+        await sendSectionsToPlan(
+          portal,
+          schedule.entries.flatMap(({ section }) => (section ? [section] : []))
+        )
     );
 
     return outcome.status === "failed"

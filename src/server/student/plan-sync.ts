@@ -1,4 +1,4 @@
-import type { SectionId } from "@/db/schema";
+import type { ProfileId, SectionId } from "@/db/schema";
 import type { SectionView } from "@/features/catalog/types";
 import type {
   PlanSectionResult,
@@ -16,6 +16,7 @@ import type {
 import type { PortalResult } from "./sign-in";
 
 const HTTP_CONFLICT = 409;
+const HTTP_TOO_MANY = 429;
 const HTTP_SERVER_ERROR = 500;
 
 type PortalReply = PortalResult<PortalDegreePlan>;
@@ -46,6 +47,10 @@ function toFailure(reply: FailedReply): PlanSyncFailure {
       return { kind: "plan_changed" };
     }
 
+    if (error.status === HTTP_TOO_MANY) {
+      return { kind: "too_many_requests" };
+    }
+
     return error.status >= HTTP_SERVER_ERROR
       ? { kind: "portal_unreachable" }
       : { kind: "refused" };
@@ -56,7 +61,11 @@ function toFailure(reply: FailedReply): PlanSyncFailure {
 
 /** Failures that will hit every remaining section too, so stop right away. */
 function stopsEverything({ kind }: PlanSyncFailure) {
-  return kind === "session_expired" || kind === "portal_unreachable";
+  return (
+    kind === "session_expired" ||
+    kind === "portal_unreachable" ||
+    kind === "too_many_requests"
+  );
 }
 
 function findPlanned(
@@ -67,7 +76,9 @@ function findPlanned(
     .flatMap(({ PlannedCourses }) => PlannedCourses)
     .find(
       (course) =>
+        // A drop can be recorded in only one of the two places.
         course.IsDropped !== true &&
+        course.AcademicHistory?.IsDropped !== true &&
         (course.Section?.Id === sectionId ||
           course.AcademicHistory?.Section?.Id === sectionId)
     );
@@ -255,4 +266,27 @@ export async function sendSectionsToPlan(
   }
 
   return { results, status: "sent" };
+}
+
+const sending = new Set<ProfileId>();
+
+/**
+ * One send at a time per student, over all their tabs and devices. Two at once
+ * would each read a plan without the section, and both add it.
+ */
+export async function sendAlone<Value>(
+  profileId: ProfileId,
+  send: () => Promise<Value>
+): Promise<Value | { readonly status: "already_sending" }> {
+  if (sending.has(profileId)) {
+    return { status: "already_sending" };
+  }
+
+  sending.add(profileId);
+
+  try {
+    return await send();
+  } finally {
+    sending.delete(profileId);
+  }
 }

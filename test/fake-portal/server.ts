@@ -116,7 +116,11 @@ export function startFakePortal(databasePath: string) {
       state.password = STUDENT.newPassword;
     }
 
-    if (situation === "password-changed" || situation === "session-expired") {
+    if (
+      situation === "password-changed" ||
+      situation === "server-login-rejected" ||
+      situation === "session-expired"
+    ) {
       state.sessions.clear();
     }
   }
@@ -145,6 +149,10 @@ export function startFakePortal(databasePath: string) {
 
   function addSection(body: z.infer<typeof AddSectionBody>) {
     const { situation } = state;
+
+    if (situation === "too-many-requests") {
+      return html("Too many requests", 429);
+    }
 
     if (state.addsSinceSwitch > 0 && situation === "fails-part-way") {
       return html("Something went wrong", 500);
@@ -219,7 +227,8 @@ export function startFakePortal(databasePath: string) {
       state.situation !== "wrong-password";
     const isService =
       username === SERVICE_LOGIN.username &&
-      password === SERVICE_LOGIN.password;
+      password === SERVICE_LOGIN.password &&
+      state.situation !== "server-login-rejected";
 
     if (!(isStudent || isService)) {
       return html("Sign In - Acadia University Self-Service");
@@ -285,7 +294,11 @@ export function startFakePortal(databasePath: string) {
     // The two reads of public data, which any signed-in account may make.
     if (route === "POST /student/Student/Courses/Sections") {
       return Response.json(
-        findSections(database, readBody(SectionsBody).sectionIds)
+        findSections(
+          database,
+          readBody(SectionsBody).sectionIds,
+          state.situation === "seats-open"
+        )
       );
     }
 

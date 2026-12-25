@@ -64,6 +64,10 @@ const appUrl = `http://127.0.0.1:${port}`;
 const environment = {
   ACADIA_ADMIN_PASSWORD: SERVICE_LOGIN.password,
   ACADIA_ADMIN_USERNAME: SERVICE_LOGIN.username,
+  // Live seats and alerts. "--no-automatic" shows the app the way it is deployed.
+  ACADIA_AUTOMATIC_REQUESTS: process.argv.includes("--no-automatic")
+    ? ""
+    : "enabled",
   ACADIA_FAKE_PORTAL_URL: portal.url,
   ACADIA_PLAN_SYNC: "enabled",
   ADMIN_PASSWORD: "demo-admin",
@@ -73,7 +77,6 @@ const environment = {
   HOME: process.env.HOME ?? "",
   NODE_ENV: "development",
   PATH: process.env.PATH ?? "",
-  SCHEDULED_JOBS: "",
 };
 
 const app = Bun.spawn(
@@ -131,7 +134,7 @@ Or switch from a terminal:
   curl -sX POST -o /dev/null ${portal.url}/fake/start-over
 
 Situations: ${Object.keys(SITUATIONS).join(", ")}
-Three rejected passwords pause sign-in for 15 minutes. Restart to clear that.
+Two rejected passwords pause sign-in for 30 minutes. Restart to clear that.
 Press Ctrl+C to stop.
 `);
 } else {

@@ -45,11 +45,23 @@ function compactCode(value: string) {
   return normalize(value).replaceAll(/[\s-]/gu, "");
 }
 
-export function scoreCourse(course: CourseSummary, query: string): number {
+/** `sections` are the ones that count, so a filter also applies to names. */
+export function scoreCourse(
+  course: CourseSummary,
+  query: string,
+  sections: readonly SectionView[] = course.sections
+): number {
   const wanted = normalize(query).trim();
 
   if (wanted === "") {
     return 1;
+  }
+
+  const words = wanted.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+  // Only punctuation. Nothing below would rule anything out.
+  if (words.length === 0) {
+    return 0;
   }
 
   const code = compactCode(course.code);
@@ -73,7 +85,6 @@ export function scoreCourse(course: CourseSummary, query: string): number {
     return SCORE.titleStart;
   }
 
-  const words = wanted.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   // Words match from their start, so `art` finds "arts" but not "Descartes".
   const matchesAll = (text: string) => {
     const tokens = text.split(/[^\p{L}\p{N}]+/u);
@@ -88,7 +99,7 @@ export function scoreCourse(course: CourseSummary, query: string): number {
   }
 
   if (
-    course.sections.some(({ professors }) =>
+    sections.some(({ professors }) =>
       professors.some(({ name }) => matchesAll(normalize(name)))
     )
   ) {
@@ -136,7 +147,8 @@ function sectionMatches(section: SectionView, filters: CourseFilters) {
         (filters.days.length === 0 ||
           days.every((day) => filters.days.includes(day))) &&
         (filters.startsAfter === null || (start ?? 0) >= filters.startsAfter) &&
-        (filters.endsBefore === null || (end ?? 0) <= filters.endsBefore)
+        (filters.endsBefore === null ||
+          (end !== null && end <= filters.endsBefore))
     )
   );
 }
@@ -169,17 +181,17 @@ export function searchCourses(catalog: CatalogIndex, filters: CourseFilters) {
       continue;
     }
 
-    const score = scoreCourse(course, filters.query);
-
-    if (score === 0) {
-      continue;
-    }
-
     const sections = course.sections.filter((section) =>
       sectionMatches(section, filters)
     );
 
     if (needsSection && sections.length === 0) {
+      continue;
+    }
+
+    const score = scoreCourse(course, filters.query, sections);
+
+    if (score === 0) {
       continue;
     }
 

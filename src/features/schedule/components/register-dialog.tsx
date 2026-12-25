@@ -62,6 +62,9 @@ function describeProblem(
     case "portal_unreachable": {
       return "Self-Service isn't responding right now. Nothing was sent.";
     }
+    case "already_sending": {
+      return "Your plan is already being sent from another tab or device. Wait for it to finish, then send again to see the result.";
+    }
     case "disabled": {
       return "Sending to Self-Service is turned off on this server.";
     }

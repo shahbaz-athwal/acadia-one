@@ -18,9 +18,9 @@ const CAPACITY = 30;
 /** One section in this many is full, so seat alerts have something to watch. */
 const FULL_EVERY = 5;
 
-function inventSeats(sectionId: SectionId) {
+function inventSeats(sectionId: SectionId, isEverythingOpen: boolean) {
   const number = Number(sectionId) || 0;
-  const isFull = number % FULL_EVERY === 0;
+  const isFull = !isEverythingOpen && number % FULL_EVERY === 0;
   const available = isFull ? 0 : 1 + (number % CAPACITY);
 
   return {
@@ -40,7 +40,8 @@ function toClock(minutes: number | null) {
 /** The app's own catalog, in the portal's shape, with made-up seat counts. */
 export function findSections(
   database: Database,
-  ids: SectionId[]
+  ids: SectionId[],
+  isEverythingOpen: boolean
 ): z.input<typeof SectionDetailsResponseSchema> {
   const rows = database
     .select()
@@ -80,7 +81,7 @@ export function findSections(
                   FacultyName: instructor.name,
                 })),
               Section: {
-                ...inventSeats(id),
+                ...inventSeats(id, isEverythingOpen),
                 CourseId: first.courses.id,
                 CourseName: first.courses.title,
                 FormattedMeetingTimes: meetings.map(

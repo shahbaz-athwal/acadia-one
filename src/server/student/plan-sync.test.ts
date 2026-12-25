@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 
-import type { CourseId } from "@/db/schema";
+import type { CourseId, ProfileId } from "@/db/schema";
 import type { SectionView } from "@/features/catalog/types";
 import type { PortalDegreePlan } from "@/server/acadia/endpoints/degree-plan/schema";
 import { acadiaFailure } from "@/server/acadia/errors";
 
 import { sectionId } from "../../../test/fixtures";
-import { sendSectionsToPlan } from "./plan-sync";
+import { sendAlone, sendSectionsToPlan } from "./plan-sync";
 import type { PlanPortal } from "./plan-sync";
 
 const section = (id: string): SectionView => ({
@@ -53,6 +53,8 @@ class FakePortal {
   ignoreAdds = false;
   notifications: string[] = [];
   warnings: string[] = [];
+  /** Sections still in the plan, but dropped according to their history. */
+  dropped: string[] = [];
   /** Consumed one per add. `lands` means the write happened despite the error. */
   failures: { reply: Reply; lands?: boolean }[] = [];
   planReply: Reply | null = null;
@@ -66,10 +68,15 @@ class FakePortal {
         ? [
             {
               Code: "2027WI",
-              PlannedCourses: this.planned.map((Id) => ({
-                Section: { Id },
-                Warnings: this.warnings,
-              })),
+              PlannedCourses: [
+                ...this.dropped.map((Id) => ({
+                  AcademicHistory: { IsDropped: true, Section: { Id } },
+                })),
+                ...this.planned.map((Id) => ({
+                  Section: { Id },
+                  Warnings: this.warnings,
+                })),
+              ],
             },
           ]
         : [],
@@ -228,4 +235,48 @@ test("portal warnings come back with the added section", async () => {
   expect(await send(portal, [section("1")])).toMatchObject([
     { status: "added", warnings: ["COMP-2100L is required."] },
   ]);
+});
+
+test("a section dropped only in its history is sent again", async () => {
+  const portal = new FakePortal();
+
+  portal.dropped = ["1"];
+  expect(await send(portal, [section("1")])).toMatchObject([
+    { status: "added" },
+  ]);
+  expect(portal.sends).toBe(1);
+});
+
+test("being told to slow down stops the rest and is explained", async () => {
+  const portal = new FakePortal();
+
+  portal.failures = [{ reply: http(429) }];
+  expect(
+    await send(portal, [section("1"), section("2"), section("3")])
+  ).toMatchObject([
+    { failure: { kind: "too_many_requests" }, status: "failed" },
+    { status: "not_attempted" },
+    { status: "not_attempted" },
+  ]);
+  expect(portal.sends).toBe(1);
+});
+
+test("two tabs cannot send the same plan at once", async () => {
+  const portal = new FakePortal();
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+  const profileId = "p" as ProfileId;
+  const sendFromTab = async () =>
+    await sendAlone(
+      profileId,
+      async () => await sendSectionsToPlan(portal, [section("1")])
+    );
+  const [first, second] = await Promise.all([sendFromTab(), sendFromTab()]);
+
+  expect(first).toMatchObject({ status: "sent" });
+  expect(second).toEqual({ status: "already_sending" });
+  expect(portal.planned).toEqual(["1"]);
+  // Not stuck afterwards.
+  expect(await sendFromTab()).toMatchObject({
+    results: [{ status: "already_there" }],
+  });
 });

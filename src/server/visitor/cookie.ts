@@ -1,6 +1,8 @@
 import {
   deleteCookie,
   getCookie,
+  getRequestHeader,
+  getRequestIP,
   setCookie,
 } from "@tanstack/react-start/server";
 
@@ -48,4 +50,16 @@ export function requireVisitor(database: Database): Visitor {
   writeVisitorCookie(visitor);
 
   return visitor;
+}
+
+/**
+ * Where the request came from, for limits only; it is never stored or logged.
+ * The last entry is the one our own proxy added. Anything before it is whatever
+ * the browser claimed.
+ */
+export function getVisitorAddress(): string | null {
+  const forwarded =
+    getRequestHeader("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
+
+  return forwarded === "" ? (getRequestIP() ?? null) : forwarded;
 }

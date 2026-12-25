@@ -1,7 +1,10 @@
 /* oxlint-disable promise/prefer-await-to-then -- Zod's catch() sets a fallback; no promise is involved. */
 import { z } from "zod";
 
+import { SEARCH_LIMITS } from "@/features/catalog/api/catalog";
 import type { CourseSearchInput } from "@/features/catalog/api/catalog";
+
+const { items: MAX_ITEMS, value: MAX_VALUE } = SEARCH_LIMITS;
 
 /** A malformed value in a shared link is ignored, not an error page. */
 const UNSET = undefined;
@@ -12,8 +15,10 @@ const list = z
   .transform((value) =>
     (Array.isArray(value)
       ? value.map(String)
-      : String(value).split(",")
-    ).filter(Boolean)
+      : String(value).split(",", MAX_ITEMS)
+    )
+      .filter((item) => item !== "" && item.length <= MAX_VALUE)
+      .slice(0, MAX_ITEMS)
   );
 const strings = list
   .transform((items) => (items.length > 0 ? items : undefined))
@@ -34,7 +39,8 @@ const minutes = z.coerce
   .max(24 * 60)
   .optional()
   .catch(UNSET);
-const text = z.coerce.string().min(1).max(120).optional().catch(UNSET);
+const text = (maximum: number) =>
+  z.coerce.string().min(1).max(maximum).optional().catch(UNSET);
 
 export const CourseSearchSchema = z.object({
   days: numbers,
@@ -47,10 +53,10 @@ export const CourseSearchSchema = z.object({
     .optional()
     .catch(UNSET),
   page: z.coerce.number().int().min(2).optional().catch(UNSET),
-  prof: text,
-  q: text,
+  prof: text(MAX_VALUE),
+  q: text(SEARCH_LIMITS.query),
   sort: z.literal("rating").optional().catch(UNSET),
-  term: text,
+  term: text(MAX_VALUE),
   to: minutes,
 });
 

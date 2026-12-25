@@ -17,10 +17,12 @@ import type {
   CourseSummary,
   Meeting,
   RatingSummary,
+  SeatCounts,
   SectionView,
   TermView,
 } from "@/features/catalog/types";
 import { cleanProfessorName } from "@/lib/names";
+import type { AcadiaSection } from "@/server/acadia/endpoints/section-details/schema";
 
 const CACHE_MS = 60_000;
 const COURSE_CODE_PATTERN = /\b[A-Z]{4}-\d{4}[A-Z]?\d?\b/gu;
@@ -267,9 +269,30 @@ export function getCatalog(
   return index;
 }
 
-/** Call after writing catalog or seat rows so the next read is fresh. */
+/** Call after writing catalog rows so the next read is fresh. */
 export function invalidateCatalog(database: Database) {
   cache.delete(database);
+}
+
+/** Seats change by the minute, so they do not rebuild the whole catalog. */
+export function updateCatalogSeats(
+  database: Database,
+  updated: readonly Pick<AcadiaSection, "enrollment" | "id">[],
+  checkedAt: Date
+) {
+  const index = cache.get(database)?.index;
+
+  for (const { enrollment, id } of updated) {
+    const section = index?.sectionsById.get(id);
+
+    if (section) {
+      const { available, capacity, waitlisted } = enrollment;
+      const seats: SeatCounts = { available, capacity, checkedAt, waitlisted };
+
+      // Changes the shared object, which the course lists point at too.
+      Object.assign(section, { seats });
+    }
+  }
 }
 
 export function professorRating(database: Database, id: ProfessorId) {

@@ -10,6 +10,11 @@ export const SITUATIONS = {
   hanging: "Replies take 20 seconds, longer than the app waits.",
   down: "Every request gets a 503 maintenance page.",
   "record-unavailable": "Sign-in works, but reading grades answers 500.",
+  "seats-open":
+    "Every full section gets a seat, so alerts have a reason to fire.",
+  "server-login-rejected":
+    "The app's own login is rejected. Students are not affected.",
+  "too-many-requests": "Adding to the plan answers 429.",
   "plan-changed-once":
     "The plan changes elsewhere just before the next add (one 409).",
   "plan-changed": "The plan changes elsewhere before every add (always 409).",

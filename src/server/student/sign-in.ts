@@ -1,27 +1,36 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, lte } from "drizzle-orm";
 import { ok, safeTry } from "neverthrow";
 import type { Result } from "neverthrow";
 import { z } from "zod";
 
 import type { Database } from "@/db";
-import { profiles, rememberedLogins, studentRecords } from "@/db/schema";
+import {
+  profiles,
+  rememberedLogins,
+  studentRecords,
+  visitorSessions,
+} from "@/db/schema";
+import type { ProfileId } from "@/db/schema";
 import type { SignInOutcome, SignInReason } from "@/features/account/types";
 import type { StudentRecord } from "@/features/degree/types";
-import { authenticateAcadiaStudent } from "@/server/acadia/auth";
 import { toCourseStatuses } from "@/server/acadia/endpoints/student-record/schema";
 import type { AcadiaPortalError } from "@/server/acadia/errors";
 import { AcadiaExtractor } from "@/server/acadia/extractor";
 import { isSessionExpired } from "@/server/acadia/fetch-client";
+import { normalizeUsername, signInGate } from "@/server/acadia/sign-in-gate";
+import type { SignInGate } from "@/server/acadia/sign-in-gate";
 import {
   isAppSecretConfigured,
   seal,
   studentKey,
   unseal,
 } from "@/server/secrets";
-import { signInVisitor } from "@/server/visitor/profiles";
+import {
+  deleteProfile,
+  findVisitor,
+  signInVisitor,
+} from "@/server/visitor/profiles";
 import type { Visitor } from "@/server/visitor/profiles";
-
-import { AttemptLimiter } from "./attempts";
 
 /** Self-Service signs idle users out after about 20 minutes. */
 const PORTAL_SESSION_MS = 15 * 60 * 1000;
@@ -38,27 +47,23 @@ interface PortalSession extends PortalAccess {
 /** Portal cookies act as the student, so they are never written to disk. */
 const portalSessions = new Map<string, PortalSession>();
 
-const limiter = new AttemptLimiter();
-
 const LoginSchema = z.object({ password: z.string(), username: z.string() });
 
 type Login = z.infer<typeof LoginSchema>;
 
 export interface StudentServices {
-  readonly authenticate: typeof authenticateAcadiaStudent;
   readonly createExtractor: (cookies: string) => AcadiaExtractor;
-  readonly limiter: AttemptLimiter;
+  readonly gate: SignInGate;
 }
 
 const defaultServices: StudentServices = {
-  authenticate: authenticateAcadiaStudent,
   createExtractor: (cookies) => new AcadiaExtractor(cookies),
-  limiter,
+  gate: signInGate,
 };
 
 /** Usernames are the student number plus a letter, e.g. `100123456s`. */
 function toStudentId(username: string) {
-  return username.trim().replace(/[a-z]$/iu, "");
+  return username.replace(/[a-z]$/iu, "");
 }
 
 function rememberPortalSession(tokenHash: string, access: PortalAccess) {
@@ -78,6 +83,24 @@ function rememberPortalSession(tokenHash: string, access: PortalAccess) {
 
 export function forgetPortalSession(tokenHash: string) {
   portalSessions.delete(tokenHash);
+}
+
+/** Signing out or deleting data can happen while Acadia is still answering. */
+function isStillSignedIn(database: Database, visitor: Visitor) {
+  return findVisitor(database, visitor.token)?.isSignedIn === true;
+}
+
+/** "Delete my data", for every browser this student is signed in on. */
+export function deleteStudentData(database: Database, profileId: ProfileId) {
+  for (const { tokenHash } of database
+    .select({ tokenHash: visitorSessions.tokenHash })
+    .from(visitorSessions)
+    .where(eq(visitorSessions.profileId, profileId))
+    .all()) {
+    forgetPortalSession(tokenHash);
+  }
+
+  deleteProfile(database, profileId);
 }
 
 /** One request at a time; the portal is slow and this runs as one student. */
@@ -146,52 +169,93 @@ export function readStudentRecord(database: Database, visitor: Visitor) {
   return row && record ? { fetchedAt: row.fetchedAt, record } : null;
 }
 
+function isSignedInAs(database: Database, visitor: Visitor, key: string) {
+  return (
+    database
+      .select({ key: profiles.studentKey })
+      .from(profiles)
+      .where(eq(profiles.id, visitor.profileId))
+      .get()?.key === key
+  );
+}
+
+interface SignInInput extends Login {
+  /** Where the browser connects from, to limit how much one place can try. */
+  readonly address?: string | null;
+  readonly current: Visitor | null;
+  readonly remember: boolean;
+}
+
 export async function signInStudent(
   database: Database,
-  {
-    current,
-    password,
-    remember,
-    username,
-  }: Login & { readonly current: Visitor | null; readonly remember: boolean },
+  { address, current, password, remember, username: typed }: SignInInput,
   services: StudentServices = defaultServices
 ): Promise<{ outcome: SignInOutcome; visitor: Visitor | null }> {
   if (!isAppSecretConfigured()) {
     return { outcome: { status: "unavailable" }, visitor: null };
   }
 
+  const username = normalizeUsername(typed);
+
+  if (username === null) {
+    return { outcome: { status: "invalid_username" }, visitor: null };
+  }
+
   const key = studentKey(username);
-  const minutes = services.limiter.blockedFor(key);
+  const attempt = await services.gate.attempt({
+    address,
+    from:
+      current && isSignedInAs(database, current, key)
+        ? "signed_in_browser"
+        : "new_browser",
+    takeLogin: () => ({ password, username }),
+    username,
+  });
 
-  if (minutes !== null) {
-    return {
-      outcome: { minutes, status: "too_many_attempts" },
-      visitor: null,
-    };
-  }
-
-  const authenticated = await services.authenticate(username.trim(), password);
-
-  if (authenticated.isErr()) {
-    if (authenticated.error.type === "incorrect_credential") {
-      services.limiter.recordFailure(key);
-
-      return { outcome: { status: "wrong_password" }, visitor: null };
+  switch (attempt.status) {
+    case "accepted": {
+      break;
     }
+    case "rejected": {
+      const { triesLeft } = attempt;
 
-    return { outcome: { status: "portal_unreachable" }, visitor: null };
+      return {
+        outcome: { status: "wrong_password", triesLeft },
+        visitor: null,
+      };
+    }
+    case "paused": {
+      const { minutes } = attempt;
+
+      return {
+        outcome: { minutes, status: "too_many_attempts" },
+        visitor: null,
+      };
+    }
+    case "busy": {
+      const { minutes } = attempt;
+
+      return { outcome: { minutes, status: "busy" }, visitor: null };
+    }
+    case "unavailable":
+    case "unclear":
+    case "withdrawn": {
+      return { outcome: { status: "portal_unreachable" }, visitor: null };
+    }
+    default: {
+      return attempt satisfies never;
+    }
   }
-
-  services.limiter.clear(key);
 
   const access: PortalAccess = {
-    extractor: services.createExtractor(authenticated.value),
+    extractor: services.createExtractor(attempt.cookies),
     studentId: toStudentId(username),
   };
   const fetched = await fetchStudentRecord(access);
   const record = fetched.unwrapOr(null);
   const visitor = signInVisitor(database, {
-    current,
+    // Read again: another tab may have signed out or deleted everything.
+    current: current && findVisitor(database, current.token),
     displayName: record?.firstName ?? null,
     key,
   });
@@ -215,7 +279,7 @@ export async function signInStudent(
         createdAt: now,
         lastUsedAt: now,
         sealed: seal(
-          { password, username: username.trim() },
+          { password, username },
           { purpose: "remembered-login", token: visitor.token }
         ),
         tokenHash: visitor.tokenHash,
@@ -252,10 +316,136 @@ export type PortalAccessResult =
   | { readonly status: "portal_unreachable" };
 
 /**
- * Gets a working portal session, signing in with the remembered password when
- * there is one. That password gets exactly one try: a rejection means it was
- * changed, so it is deleted at once rather than retried towards a lockout.
+ * After a rejection the password must have changed since this copy last worked.
+ * Copies on the student's other devices that are no newer are just as stale, and
+ * trying each of them would add up.
  */
+function forgetStaleLogins(
+  database: Database,
+  profileId: ProfileId,
+  lastWorkedAt: Date
+) {
+  database
+    .delete(rememberedLogins)
+    .where(
+      and(
+        lte(rememberedLogins.lastUsedAt, lastWorkedAt),
+        inArray(
+          rememberedLogins.tokenHash,
+          database
+            .select({ tokenHash: visitorSessions.tokenHash })
+            .from(visitorSessions)
+            .where(eq(visitorSessions.profileId, profileId))
+        )
+      )
+    )
+    .run();
+}
+
+/** Two tabs waking up together share one sign-in and its answer. */
+const openings = new Map<string, Promise<PortalAccessResult>>();
+
+/**
+ * Signs in with the remembered password, which gets exactly one try. It is
+ * blanked before it is sent and only put back when Acadia accepted it or clearly
+ * never read it. So no crash, second tab or timeout can send a stale password
+ * again and again towards a lockout.
+ */
+async function reopenPortal(
+  database: Database,
+  visitor: Visitor,
+  { createExtractor, gate }: StudentServices
+): Promise<PortalAccessResult> {
+  const mine = eq(rememberedLogins.tokenHash, visitor.tokenHash);
+  const row = database.select().from(rememberedLogins).where(mine).get();
+
+  if (!row) {
+    return { reason: "session_expired", status: "sign_in" };
+  }
+
+  const stored = LoginSchema.safeParse(
+    unseal(row.sealed, { purpose: "remembered-login", token: visitor.token })
+  );
+  const username = stored.success
+    ? normalizeUsername(stored.data.username)
+    : null;
+
+  if (!stored.success || username === null) {
+    forgetRememberedLogin(database, visitor);
+
+    return { reason: "session_expired", status: "sign_in" };
+  }
+
+  const restore = (lastUsedAt: Date) => {
+    // An update, so a password forgotten in the meantime stays forgotten.
+    database
+      .update(rememberedLogins)
+      .set({ lastUsedAt, sealed: row.sealed })
+      .where(mine)
+      .run();
+  };
+  const attempt = await gate.attempt({
+    from: "remembered",
+    onAnswer: ({ status }) => {
+      if (status === "accepted") {
+        restore(new Date());
+      } else if (status === "unavailable") {
+        restore(row.lastUsedAt);
+      } else if (status === "unclear") {
+        forgetRememberedLogin(database, visitor);
+      } else if (status === "rejected") {
+        forgetStaleLogins(database, visitor.profileId, row.lastUsedAt);
+      }
+    },
+    takeLogin: () => {
+      const taken = database
+        .update(rememberedLogins)
+        .set({ sealed: "" })
+        .where(and(mine, eq(rememberedLogins.sealed, row.sealed)))
+        .returning({ tokenHash: rememberedLogins.tokenHash })
+        .all();
+
+      return taken.length > 0 ? stored.data : null;
+    },
+    username,
+  });
+
+  if (!isStillSignedIn(database, visitor)) {
+    return { reason: "signed_out", status: "sign_in" };
+  }
+
+  switch (attempt.status) {
+    case "accepted": {
+      const access: PortalAccess = {
+        extractor: createExtractor(attempt.cookies),
+        studentId: toStudentId(username),
+      };
+
+      rememberPortalSession(visitor.tokenHash, access);
+
+      return { access, status: "ready" };
+    }
+    case "unavailable":
+    case "unclear": {
+      return { status: "portal_unreachable" };
+    }
+    case "rejected": {
+      return { reason: "password_changed", status: "sign_in" };
+    }
+    // Not sent. The student can still type it: a signed-in browser has a try
+    // left that nobody else can use up.
+    case "busy":
+    case "paused":
+    case "withdrawn": {
+      return { reason: "session_expired", status: "sign_in" };
+    }
+    default: {
+      return attempt satisfies never;
+    }
+  }
+}
+
+/** Gets a working portal session, with the remembered password if needed. */
 export async function openPortal(
   database: Database,
   visitor: Visitor | null,
@@ -265,59 +455,28 @@ export async function openPortal(
     return { reason: "signed_out", status: "sign_in" };
   }
 
-  const live = portalSessions.get(visitor.tokenHash);
+  const { tokenHash } = visitor;
+  const live = portalSessions.get(tokenHash);
 
   if (live && live.expiresAt > Date.now()) {
     return { access: live, status: "ready" };
   }
 
-  const row = database
-    .select()
-    .from(rememberedLogins)
-    .where(eq(rememberedLogins.tokenHash, visitor.tokenHash))
-    .get();
+  const pending = openings.get(tokenHash);
 
-  if (!row) {
-    return { reason: "session_expired", status: "sign_in" };
+  if (pending) {
+    return await pending;
   }
 
-  const login = LoginSchema.safeParse(
-    unseal(row.sealed, { purpose: "remembered-login", token: visitor.token })
-  );
+  const opening = reopenPortal(database, visitor, services);
 
-  if (!login.success) {
-    forgetRememberedLogin(database, visitor);
+  openings.set(tokenHash, opening);
 
-    return { reason: "session_expired", status: "sign_in" };
+  try {
+    return await opening;
+  } finally {
+    openings.delete(tokenHash);
   }
-
-  const { password, username } = login.data;
-  const authenticated = await services.authenticate(username, password);
-
-  if (authenticated.isErr()) {
-    if (authenticated.error.type !== "incorrect_credential") {
-      return { status: "portal_unreachable" };
-    }
-
-    services.limiter.recordFailure(studentKey(username));
-    forgetRememberedLogin(database, visitor);
-
-    return { reason: "password_changed", status: "sign_in" };
-  }
-
-  const access: PortalAccess = {
-    extractor: services.createExtractor(authenticated.value),
-    studentId: toStudentId(username),
-  };
-
-  rememberPortalSession(visitor.tokenHash, access);
-  database
-    .update(rememberedLogins)
-    .set({ lastUsedAt: new Date() })
-    .where(eq(rememberedLogins.tokenHash, visitor.tokenHash))
-    .run();
-
-  return { access, status: "ready" };
 }
 
 export type PortalResult<Value> =
@@ -328,8 +487,8 @@ export type PortalResult<Value> =
 /**
  * Every signed-in request goes through here. Acadia can end a session earlier
  * than expected, and then the request was refused, not half done. So the dead
- * session is dropped, and a remembered password gets to open a new one and
- * repeat the request once.
+ * session is dropped and the request is repeated once on a new one, if there is
+ * a remembered password or another tab has signed in meanwhile.
  */
 export async function withPortal<Value>(
   database: Database,
@@ -339,33 +498,43 @@ export async function withPortal<Value>(
   ) => PromiseLike<Result<Value, AcadiaPortalError>>,
   services: StudentServices = defaultServices
 ): Promise<PortalResult<Value>> {
-  const attempt = async (): Promise<PortalResult<Value>> => {
+  for (const isLastTry of [false, true]) {
+    // oxlint-disable-next-line no-await-in-loop -- the second depends on the first.
     const portal = await openPortal(database, visitor, services);
 
-    if (portal.status !== "ready") {
-      return portal;
+    if (portal.status !== "ready" || !visitor) {
+      return portal.status === "ready"
+        ? { reason: "signed_out", status: "sign_in" }
+        : portal;
     }
 
+    // oxlint-disable-next-line no-await-in-loop
     const result = await request(portal.access);
+
+    if (!isStillSignedIn(database, visitor)) {
+      return { reason: "signed_out", status: "sign_in" };
+    }
 
     if (result.isOk()) {
       return { status: "ok", value: result.value };
     }
 
-    if (!(visitor && isSessionExpired(result.error))) {
+    if (!isSessionExpired(result.error)) {
       return { error: result.error, status: "failed" };
     }
 
-    forgetPortalSession(visitor.tokenHash);
+    // Unless another request already replaced it with a working one.
+    if (
+      portalSessions.get(visitor.tokenHash)?.extractor ===
+      portal.access.extractor
+    ) {
+      forgetPortalSession(visitor.tokenHash);
+    }
 
-    return { reason: "session_expired", status: "sign_in" };
-  };
-  const first = await attempt();
-  const canReopen =
-    first.status === "sign_in" &&
-    first.reason === "session_expired" &&
-    visitor !== null &&
-    hasRememberedLogin(database, visitor);
+    if (isLastTry) {
+      break;
+    }
+  }
 
-  return canReopen ? await attempt() : first;
+  return { reason: "session_expired", status: "sign_in" };
 }

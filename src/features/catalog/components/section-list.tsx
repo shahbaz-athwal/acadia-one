@@ -27,8 +27,11 @@ import {
   sectionLabel,
   sectionsOverlap,
 } from "@/features/schedule/rules";
-import { formatMeeting, formatPlace } from "@/lib/format";
+import { formatAge, formatMeeting, formatPlace } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+/** Newer than this needs no date next to it. */
+const SEATS_OLD_MS = 10 * 60 * 1000;
 
 export const SeatCount = ({ section }: { section: SectionView }) => {
   const { seats } = section;
@@ -37,19 +40,27 @@ export const SeatCount = ({ section }: { section: SectionView }) => {
     return null;
   }
 
-  if (isFull(section)) {
-    return (
-      <span className="font-medium text-destructive-foreground">
-        Full
-        {(seats.waitlisted ?? 0) > 0 ? `, ${seats.waitlisted} waiting` : ""}
-      </span>
-    );
-  }
-
   return (
-    <span className="text-muted-foreground tabular-nums">
-      {seats.available}
-      {(seats.capacity ?? 0) > 0 ? ` of ${seats.capacity}` : ""} seats left
+    <span className="flex flex-col">
+      {isFull(section) ? (
+        <span className="font-medium text-destructive-foreground">
+          Full
+          {(seats.waitlisted ?? 0) > 0 ? `, ${seats.waitlisted} waiting` : ""}
+        </span>
+      ) : (
+        <span className="text-muted-foreground tabular-nums">
+          {seats.available}
+          {(seats.capacity ?? 0) > 0 ? ` of ${seats.capacity}` : ""} seats left
+        </span>
+      )}
+      {Date.now() - seats.checkedAt.getTime() > SEATS_OLD_MS ? (
+        <span
+          className="text-muted-foreground text-xs"
+          suppressHydrationWarning
+        >
+          {formatAge(seats.checkedAt)}
+        </span>
+      ) : null}
     </span>
   );
 };
@@ -80,6 +91,18 @@ const WatchButton = ({ section }: { section: SectionView }) => {
           title: "You're already watching 20 sections",
           type: "error",
         });
+      } else if (result === "has_seats") {
+        toastManager.add({
+          description: "Reload the page to see how many are left.",
+          title: `${label} has space now`,
+          type: "success",
+        });
+      } else if (result === "alerts_off") {
+        toastManager.add({
+          description: "Check back here or in Self-Service instead.",
+          title: "Seat alerts are off right now",
+          type: "error",
+        });
       } else if (result === "section_not_found") {
         toastManager.add({
           title: "This section is no longer offered",
@@ -94,6 +117,11 @@ const WatchButton = ({ section }: { section: SectionView }) => {
       }
     },
   });
+
+  // Without seat checks no alert can arrive, so none can be started.
+  if (!isWatching && data?.areSeatChecksOn !== true) {
+    return null;
+  }
 
   return (
     <Tooltip>

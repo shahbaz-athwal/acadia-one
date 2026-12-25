@@ -4,6 +4,7 @@ import { nonBlank } from "@/lib/text";
 export type PlanSyncFailure =
   | { readonly kind: "session_expired" }
   | { readonly kind: "portal_unreachable" }
+  | { readonly kind: "too_many_requests" }
   | { readonly kind: "plan_changed" }
   | { readonly kind: "plan_locked" }
   | { readonly kind: "term_missing" }
@@ -27,6 +28,9 @@ export function describePlanSyncFailure(failure: PlanSyncFailure): string {
     }
     case "portal_unreachable": {
       return "Self-Service didn't respond. Check your plan there before retrying.";
+    }
+    case "too_many_requests": {
+      return "Self-Service asked us to slow down. Wait a few minutes, then try again.";
     }
     case "plan_changed": {
       return "Your plan was being changed somewhere else. Try again.";

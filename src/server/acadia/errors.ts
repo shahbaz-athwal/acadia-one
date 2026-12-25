@@ -7,6 +7,8 @@ export interface AcadiaErrorContext {
 
 export interface AcadiaNetworkFailure {
   readonly message: string;
+  /** No connection was made at all, so Acadia cannot have seen the request. */
+  readonly neverSent?: boolean;
   readonly type: "network_failure";
 }
 

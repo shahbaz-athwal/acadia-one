@@ -130,6 +130,7 @@ export function createSchedule(
     name,
     termCode,
   }: {
+    /** The copy is for the same term, whatever `termCode` says. */
     readonly copyFrom?: ScheduleId;
     readonly name: string;
     readonly termCode: string;
@@ -138,10 +139,11 @@ export function createSchedule(
 ): ScheduleId {
   return database.transaction((tx) => {
     const owned = tx
-      .select({ id: schedules.id })
+      .select({ id: schedules.id, termCode: schedules.termCode })
       .from(schedules)
       .where(eq(schedules.profileId, profileId))
       .all();
+    const source = owned.find((schedule) => schedule.id === copyFrom);
 
     if (owned.length >= MAX_SCHEDULES) {
       throw new Error("You have too many schedules. Delete one first.");
@@ -149,15 +151,21 @@ export function createSchedule(
 
     const { id } = tx
       .insert(schedules)
-      .values({ createdAt: now, name, profileId, termCode, updatedAt: now })
+      .values({
+        createdAt: now,
+        name,
+        profileId,
+        termCode: source?.termCode ?? termCode,
+        updatedAt: now,
+      })
       .returning({ id: schedules.id })
       .get();
 
-    if (copyFrom && owned.some((schedule) => schedule.id === copyFrom)) {
+    if (source) {
       const rows = tx
         .select()
         .from(scheduleSections)
-        .where(eq(scheduleSections.scheduleId, copyFrom))
+        .where(eq(scheduleSections.scheduleId, source.id))
         .all();
 
       if (rows.length > 0) {

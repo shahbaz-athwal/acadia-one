@@ -1,17 +1,24 @@
 import { afterAll, beforeAll, beforeEach, expect, mock, test } from "bun:test";
 
-import { err, errAsync, okAsync } from "neverthrow";
+import { err, ok, okAsync, ResultAsync } from "neverthrow";
+import type { Result } from "neverthrow";
 
 import type { Database } from "@/db";
 import { rememberedLogins, studentRecords } from "@/db/schema";
 import { acadiaFailure } from "@/server/acadia/errors";
+import type { AcadiaAuthError } from "@/server/acadia/errors";
 import type { AcadiaExtractor } from "@/server/acadia/extractor";
+import { SignInGate } from "@/server/acadia/sign-in-gate";
 import { createSchedule, listSchedules } from "@/server/schedule/service";
-import { createAnonymousVisitor, findVisitor } from "@/server/visitor/profiles";
+import {
+  createAnonymousVisitor,
+  endVisitorSession,
+  findVisitor,
+} from "@/server/visitor/profiles";
 
 import { createDatabaseFixture } from "../../../test/fixtures";
-import { AttemptLimiter } from "./attempts";
 import {
+  deleteStudentData,
   forgetPortalSession,
   hasRememberedLogin,
   openPortal,
@@ -25,22 +32,37 @@ const USERNAME = "100000000s";
 const previousSecret = process.env.APP_SECRET;
 
 let database: Database;
-/** What the fake Acadia accepts right now. Null means it is down. */
-let accepted: string | null;
+/** What the fake Acadia accepts right now, or how it is failing. */
+let accepted: string | { failsWith: "503" | "timeout" };
 
-const authenticate = mock((_username: string, password: string) => {
-  if (accepted === null) {
-    return errAsync(
-      acadiaFailure("auth", { message: "", type: "network_failure" })
-    );
-  }
+const authenticate = mock(
+  (_username: string, password: string) =>
+    // Later, so attempts sent together really do overlap.
+    new ResultAsync(
+      Bun.sleep(5).then((): Result<string, AcadiaAuthError> => {
+        if (typeof accepted !== "string") {
+          return err(
+            accepted.failsWith === "503"
+              ? acadiaFailure("auth", {
+                  details: { status: 503 },
+                  message: "",
+                  type: "unexpected_auth_response",
+                })
+              : acadiaFailure("auth", { message: "", type: "network_failure" })
+          );
+        }
 
-  return password === accepted
-    ? okAsync("cookie=1")
-    : errAsync(
-        acadiaFailure("auth", { message: "", type: "incorrect_credential" })
-      );
-});
+        return password === accepted
+          ? ok("cookie=1")
+          : err(
+              acadiaFailure("auth", {
+                message: "",
+                type: "incorrect_credential",
+              })
+            );
+      })
+    )
+);
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const extractor = {
@@ -90,9 +112,8 @@ beforeEach(() => {
   accepted = PASSWORD;
   authenticate.mockClear();
   services = {
-    authenticate,
     createExtractor: () => extractor,
-    limiter: new AttemptLimiter(),
+    gate: new SignInGate(authenticate),
   };
 });
 
@@ -104,8 +125,9 @@ test("signing in saves the record encrypted and keeps no password", async () => 
   expect(visitor && readStudentRecord(database, visitor)?.record).toMatchObject(
     { programs: [{ code: "BCS" }] }
   );
+  // Has a space, which sealed text never has, so chance cannot fail this.
   expect(database.select().from(studentRecords).get()?.sealed).not.toContain(
-    "BCS"
+    "Computer Science"
   );
   expect(database.select().from(rememberedLogins).all()).toEqual([]);
 });
@@ -176,7 +198,7 @@ test("an outage does not throw away the remembered password", async () => {
   const { visitor } = await signIn(PASSWORD, true);
 
   forgetPortalSession(visitor?.tokenHash ?? "");
-  accepted = null;
+  accepted = { failsWith: "503" };
   expect(await openPortal(database, visitor, services)).toEqual({
     status: "portal_unreachable",
   });
@@ -229,19 +251,137 @@ test("a session Acadia ended early is reopened once, or explained", async () => 
   expect(authenticate).not.toHaveBeenCalled();
 });
 
-test("wrong passwords stop reaching Acadia before it would lock the account", async () => {
-  for (const attempt of [1, 2, 3]) {
-    // oxlint-disable-next-line no-await-in-loop
-    const { outcome } = await signIn(`wrong ${attempt}`);
+test("a password that may have been read is not sent again", async () => {
+  const { visitor } = await signIn(PASSWORD, true);
 
-    expect(outcome.status).toBe("wrong_password");
+  forgetPortalSession(visitor?.tokenHash ?? "");
+  accepted = { failsWith: "timeout" };
+  authenticate.mockClear();
+
+  for (const _ of [1, 2, 3]) {
+    // oxlint-disable-next-line no-await-in-loop
+    await openPortal(database, visitor, services);
   }
 
-  authenticate.mockClear();
-  const blocked = await signIn();
+  expect(authenticate).toHaveBeenCalledTimes(1);
+  expect(visitor && hasRememberedLogin(database, visitor)).toBe(false);
+});
 
-  expect(blocked.outcome).toMatchObject({ status: "too_many_attempts" });
-  expect(authenticate).not.toHaveBeenCalled();
+test("two tabs send a stale remembered password once between them", async () => {
+  const { visitor } = await signIn(PASSWORD, true);
+
+  forgetPortalSession(visitor?.tokenHash ?? "");
+  accepted = "new password";
+  authenticate.mockClear();
+
+  const answers = await Promise.all(
+    [1, 2, 3].map(async () => await openPortal(database, visitor, services))
+  );
+
+  expect(new Set(answers.map((answer) => JSON.stringify(answer))).size).toBe(1);
+  expect(answers[0]).toEqual({ reason: "password_changed", status: "sign_in" });
+  expect(authenticate).toHaveBeenCalledTimes(1);
+});
+
+test("a stale password on several devices is also sent only once", async () => {
+  const devices = [
+    await signIn(PASSWORD, true),
+    await signIn(PASSWORD, true),
+    await signIn(PASSWORD, true),
+  ].map(({ visitor }) => visitor);
+
+  for (const visitor of devices) {
+    forgetPortalSession(visitor?.tokenHash ?? "");
+  }
+
+  // All three last worked at the same moment, whichever second that was in.
+  database
+    .update(rememberedLogins)
+    .set({ lastUsedAt: new Date(0) })
+    .run();
+  accepted = "new password";
+  authenticate.mockClear();
+  await Promise.all(
+    devices.map(
+      async (visitor) => await openPortal(database, visitor, services)
+    )
+  );
+  expect(authenticate).toHaveBeenCalledTimes(1);
+});
+
+test("a stranger's failed tries leave the student's own browser one", async () => {
+  const { visitor } = await signIn();
+
+  await Promise.all(
+    Array.from(
+      { length: 5 },
+      async (_, index) => await signIn(`guess ${index}`)
+    )
+  );
+
+  const { outcome: elsewhere } = await signIn();
+  const { outcome: here } = await signIn(PASSWORD, false, visitor);
+
+  expect(elsewhere.status).toBe("too_many_attempts");
+  expect(here.status).toBe("signed_in");
+});
+
+test("deleting everything ends the student's sessions on other devices", async () => {
+  const { visitor: laptop } = await signIn();
+  const { visitor: phone } = await signIn();
+  const request = mock(async () => await Promise.resolve(ok("grades")));
+
+  expect(await withPortal(database, phone, request, services)).toEqual({
+    status: "ok",
+    value: "grades",
+  });
+
+  if (laptop) {
+    deleteStudentData(database, laptop.profileId);
+  }
+
+  // `phone` still counts as signed in here: a request that was already running.
+  expect(await openPortal(database, phone, services)).toEqual({
+    reason: "session_expired",
+    status: "sign_in",
+  });
+});
+
+test("signing out while Acadia is answering shows and keeps nothing", async () => {
+  const { visitor } = await signIn(PASSWORD, true);
+  const signOut = () => {
+    if (visitor) {
+      forgetPortalSession(visitor.tokenHash);
+      endVisitorSession(database, visitor);
+    }
+  };
+  const answer = await withPortal(
+    database,
+    visitor,
+    async () => {
+      signOut();
+
+      return await Promise.resolve(ok("grades"));
+    },
+    services
+  );
+
+  expect(answer).toEqual({ reason: "signed_out", status: "sign_in" });
+
+  const { visitor: second } = await signIn(PASSWORD, true);
+
+  forgetPortalSession(second?.tokenHash ?? "");
+
+  const opening = openPortal(database, second, services);
+
+  await Bun.sleep(1);
+
+  if (second) {
+    endVisitorSession(database, second);
+  }
+
+  expect(await opening).toEqual({ reason: "signed_out", status: "sign_in" });
+  expect(database.select().from(rememberedLogins).all()).toEqual([]);
 });
 
 test("sign-in is off until APP_SECRET is set", async () => {

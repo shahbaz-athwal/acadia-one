@@ -72,3 +72,16 @@ const dateFormat = new Intl.DateTimeFormat("en-CA", {
 });
 
 export const formatDate = (date: Date) => dateFormat.format(date);
+
+/** How long ago something was checked, in the words people use for it. */
+export function formatAge(date: Date, now = new Date()) {
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
+
+  if (minutes < MINUTES_PER_HOUR) {
+    return `${Math.max(1, minutes)} min ago`;
+  }
+
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
+
+  return hours < 24 ? `${hours} h ago` : `on ${formatDate(date)}`;
+}

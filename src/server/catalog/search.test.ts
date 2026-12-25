@@ -1,8 +1,18 @@
 import { beforeEach, expect, test } from "bun:test";
 
 import type { Database } from "@/db";
+import {
+  professors,
+  sectionProfessors,
+  sections as sectionsTable,
+} from "@/db/schema";
+import type { ProfessorId } from "@/db/schema";
 
-import { createDatabaseFixture, seedCatalog } from "../../../test/fixtures";
+import {
+  createDatabaseFixture,
+  sectionId,
+  seedCatalog,
+} from "../../../test/fixtures";
 import { getCatalog } from "./index-data";
 import { searchCourses } from "./search";
 import type { CourseFilters } from "./search";
@@ -35,6 +45,7 @@ beforeEach(() => {
       start: TWO,
     },
     { available: 2, course: "COMP-3343", id: "c" },
+    { available: 0, course: "COMP-3343", id: "old", term: "2026FA" },
     {
       course: "COMP-2113",
       days: [1],
@@ -93,9 +104,37 @@ test("filters keep only the sections that fit", () => {
     ["COMP-1113", "b"],
     ["COMP-1110L", "lab"],
   ]);
-  expect(find({ term: "2026FA" })).toEqual([["COMP-2113", "d"]]);
+  expect(find({ days: [1], term: "2026FA" })).toEqual([["COMP-2113", "d"]]);
 });
 
 test("nothing matching is an empty first page", () => {
   expect(find({ page: 9, query: "zoology" })).toEqual([]);
+});
+
+test("punctuation alone matches nothing", () => {
+  for (const query of ["-", "??", " - . "]) {
+    expect(find({ query })).toEqual([]);
+  }
+});
+
+test("an instructor only counts in the term being searched", () => {
+  database
+    .insert(professors)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    .values({ id: "p2" as ProfessorId, name: "Dr. Grace Hopper" })
+    .run();
+  database
+    .insert(sectionProfessors)
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    .values({ professorId: "p2" as ProfessorId, sectionId: sectionId("old") })
+    .run();
+  expect(find({ query: "hopper", term: "2026FA" })).toEqual([
+    ["COMP-3343", "old"],
+  ]);
+  expect(find({ query: "hopper", term: "2027WI" })).toEqual([]);
+});
+
+test("a class with no end time is not known to end before anything", () => {
+  database.update(sectionsTable).set({ classEnd: null }).run();
+  expect(find({ endsBefore: THREE, term: "2027WI" })).toEqual([]);
 });
