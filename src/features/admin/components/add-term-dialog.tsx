@@ -61,7 +61,7 @@ export const AddTermDialog = ({ trigger }: AddTermDialogProps) => {
     <Dialog onOpenChange={setOpen} open={open}>
       <DialogTrigger render={trigger} />
       <DialogContent>
-        <form onSubmit={submit}>
+        <form className="contents" onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>Add a term manually</DialogTitle>
             <DialogDescription>

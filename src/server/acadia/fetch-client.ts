@@ -4,14 +4,15 @@ import { ofetch } from "ofetch";
 import type { FetchOptions, FetchResponse } from "ofetch";
 import type { z } from "zod";
 
+import { assertPortalRequestAllowed } from "./allowed-requests";
 import { acadiaFailure, validationFailure } from "./errors";
 import type { AcadiaPortalError } from "./errors";
+import { PORTAL_URL } from "./portal-url";
 
-export const ACADIA_BASE_URL = "https://collss.acadiau.ca";
 export const ACADIA_REQUEST_TIMEOUT_MS = 15_000;
 
 export const acadiaAuthFetch = ofetch.create({
-  baseURL: new URL("/student/Account/Login", ACADIA_BASE_URL).toString(),
+  baseURL: new URL("/student/Account/Login", PORTAL_URL).toString(),
   ignoreResponseError: true,
   redirect: "manual",
   responseType: "text",
@@ -25,7 +26,12 @@ export interface AcadiaEndpoint<
   Input,
   ResponseSchema extends z.ZodType = z.ZodType,
 > {
-  readonly createBody: (input: Input) => FetchOptions<"text">["body"];
+  /** POST endpoints only. */
+  readonly createBody?: (input: Input) => FetchOptions<"text">["body"];
+  /** GET endpoints only. */
+  readonly createQuery?: (input: Input) => Record<string, string>;
+  /** Defaults to POST, which is what the portal uses for searches. */
+  readonly method?: "GET" | "POST";
   readonly operation: string;
   readonly path: `/${string}`;
   readonly responseSchema: ResponseSchema;
@@ -67,6 +73,24 @@ function decodeJsonResponse(
   )();
 }
 
+/**
+ * An expired session is not always a redirect: JSON endpoints answer 200 with
+ * `{ "InvalidSession": "true" }`. Left alone that reads as a changed response
+ * shape, and the student would never be told to sign in again.
+ */
+function isInvalidSessionBody(body: unknown) {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "InvalidSession" in body &&
+    String(body.InvalidSession).toLowerCase() === "true"
+  );
+}
+
+export function isSessionExpired(error: AcadiaPortalError) {
+  return error.type === "http_failure" && error.authenticationRequired;
+}
+
 function validateResponse<ResponseSchema extends z.ZodType>(
   operation: string,
   schema: ResponseSchema,
@@ -86,7 +110,7 @@ export class AcadiaClient {
 
   constructor(cookies: string) {
     this.portalFetch = ofetch.create({
-      baseURL: ACADIA_BASE_URL,
+      baseURL: PORTAL_URL,
       ignoreResponseError: true,
       onRequest({ options }) {
         options.headers.set("Accept", "application/json");
@@ -103,10 +127,15 @@ export class AcadiaClient {
     endpoint: AcadiaEndpoint<Input, ResponseSchema>,
     input: Input
   ): ResultAsync<z.output<ResponseSchema>, AcadiaPortalError> {
+    const method = endpoint.method ?? "POST";
+
+    assertPortalRequestAllowed(method, endpoint.path);
+
     return ResultAsync.fromPromise(
       this.portalFetch.raw<string, "text">(endpoint.path, {
-        body: endpoint.createBody(input),
-        method: "POST",
+        body: endpoint.createBody?.(input),
+        method,
+        query: endpoint.createQuery?.(input),
       }),
       () =>
         acadiaFailure(endpoint.operation, {
@@ -126,6 +155,7 @@ export class AcadiaClient {
 
           return err(
             acadiaFailure(endpoint.operation, {
+              authenticationRequired,
               message: authenticationRequired
                 ? "Acadia authentication is required."
                 : "Acadia returned a non-success HTTP response.",
@@ -138,8 +168,22 @@ export class AcadiaClient {
 
         return decodeJsonResponse(endpoint.operation, response);
       })
-      .andThen((body) =>
-        validateResponse(endpoint.operation, endpoint.responseSchema, body)
+      .andThen(
+        (body): Result<z.output<ResponseSchema>, AcadiaPortalError> =>
+          isInvalidSessionBody(body)
+            ? err(
+                acadiaFailure(endpoint.operation, {
+                  authenticationRequired: true,
+                  message: "Acadia authentication is required.",
+                  status: 200,
+                  type: "http_failure",
+                })
+              )
+            : validateResponse(
+                endpoint.operation,
+                endpoint.responseSchema,
+                body
+              )
       );
   }
 }

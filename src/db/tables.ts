@@ -7,13 +7,23 @@ import {
   courses,
   departments,
   importRuns,
+  notifications,
+  plannedCourses,
   professorDepartments,
   professorRatingPulls,
   professorRatings,
   professors,
+  profiles,
+  rememberedLogins,
+  scheduleSections,
+  schedules,
+  seatWatches,
   sectionProfessors,
   sections,
+  sectionSeats,
+  studentRecords,
   terms,
+  visitorSessions,
 } from "./schema";
 
 export type TableClassification = "catalog" | "operational" | "user";
@@ -52,15 +62,26 @@ const OPERATIONAL: readonly SQLiteTable[] = [
   importRuns,
   adminAuditLog,
   professorRatingPulls,
+  sectionSeats,
 ];
 
 /**
  * Anything holding real people's data: accounts, sessions, Acadia credentials,
- * saved schedules. Empty today. It must stay empty of anything the snapshot
- * touches — that is the whole reason this file exists rather than a hardcoded
- * list inside the snapshot script.
+ * saved schedules. It must never overlap anything the snapshot touches — that is
+ * the whole reason this file exists rather than a hardcoded list inside the
+ * snapshot script.
  */
-const USER: readonly SQLiteTable[] = [];
+const USER: readonly SQLiteTable[] = [
+  profiles,
+  visitorSessions,
+  rememberedLogins,
+  studentRecords,
+  schedules,
+  scheduleSections,
+  seatWatches,
+  notifications,
+  plannedCourses,
+];
 
 /**
  * Bookkeeping we neither own nor snapshot. `sqlite_%` covers the internal

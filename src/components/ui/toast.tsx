@@ -60,6 +60,8 @@ function Toasts({ position = "bottom-right" }: { position: ToastPosition }) {
           // Vertical positioning
           "data-[position*=top]:top-(--toast-inset)",
           "data-[position*=bottom]:bottom-(--toast-inset)",
+          // Clear of the navigation bar that phones have at the bottom.
+          "max-md:data-[position*=bottom]:bottom-[calc(--spacing(19)+env(safe-area-inset-bottom))]",
           // Horizontal positioning
           "data-[position*=left]:left-(--toast-inset)",
           "data-[position*=right]:right-(--toast-inset)",

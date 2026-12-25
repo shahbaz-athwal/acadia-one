@@ -291,7 +291,7 @@ export const IMPORT_RUN_KINDS = [
 
 export type ImportRunKind = (typeof IMPORT_RUN_KINDS)[number];
 export type ImportRunStatus = "running" | "succeeded" | "failed";
-export type ImportRunTrigger = "admin-dashboard" | "script";
+export type ImportRunTrigger = "admin-dashboard" | "script" | "schedule";
 
 /**
  * The import workflows only return counts to their caller, so a partial or
@@ -347,4 +347,201 @@ export const adminAuditLog = sqliteTable(
     createdAt: int({ mode: "timestamp" }).notNull(),
   },
   (table) => [index("admin_audit_log_by_created_at").on(table.createdAt)]
+);
+
+/**
+ * Latest seat counts per section. Kept apart from `sections` because it changes
+ * by the minute: `sections` is committed in the catalog snapshot, and is deleted
+ * and reinserted by every import, while this is a cache of the live portal.
+ */
+export const sectionSeats = sqliteTable(
+  "section_seats",
+  {
+    sectionId: text().$type<SectionId>().primaryKey(),
+    courseId: text().$type<CourseId>().notNull(),
+    /** Null when the portal hides the count. Can be negative (overfilled). */
+    available: int(),
+    capacity: int(),
+    enrolled: int(),
+    waitlisted: int(),
+    checkedAt: int({ mode: "timestamp" }).notNull(),
+  },
+  (table) => [index("section_seats_by_course_id").on(table.courseId)]
+);
+
+export type ProfileId = string & { __brand: "profileId" };
+export type ScheduleId = string & { __brand: "scheduleId" };
+
+/**
+ * Someone using the app. Everyone starts anonymous, so schedules work without
+ * an account; signing in to Acadia fills `studentKey` on the same row, or moves
+ * the anonymous work onto the profile that student already has.
+ */
+export const profiles = sqliteTable("profiles", {
+  id: text()
+    .$type<ProfileId>()
+    .primaryKey()
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- this is where the id is minted.
+    .$defaultFn(() => crypto.randomUUID() as ProfileId),
+  /** Keyed hash of the Acadia username. The username itself is never stored. */
+  studentKey: text().unique(),
+  displayName: text(),
+  createdAt: int({ mode: "timestamp" }).notNull(),
+  lastSeenAt: int({ mode: "timestamp" }).notNull(),
+});
+
+export const visitorSessions = sqliteTable(
+  "visitor_sessions",
+  {
+    /** SHA-256 of the cookie token, so a leaked database cannot be replayed. */
+    tokenHash: text().primaryKey(),
+    profileId: text()
+      .$type<ProfileId>()
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    createdAt: int({ mode: "timestamp" }).notNull(),
+    expiresAt: int({ mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    index("visitor_sessions_by_profile_id").on(table.profileId),
+    index("visitor_sessions_by_expires_at").on(table.expiresAt),
+  ]
+);
+
+/**
+ * Present only when a student ticks "Remember password". `sealed` is encrypted
+ * with a key derived from both `APP_SECRET` and the raw cookie token, and only
+ * the token's hash is stored, so neither the database nor the server secret is
+ * enough to read it without the student's own browser.
+ */
+export const rememberedLogins = sqliteTable("remembered_logins", {
+  tokenHash: text()
+    .primaryKey()
+    .references(() => visitorSessions.tokenHash, { onDelete: "cascade" }),
+  sealed: text().notNull(),
+  createdAt: int({ mode: "timestamp" }).notNull(),
+  lastUsedAt: int({ mode: "timestamp" }).notNull(),
+});
+
+/** Degree progress and grades, encrypted at rest with `APP_SECRET`. */
+export const studentRecords = sqliteTable("student_records", {
+  profileId: text()
+    .$type<ProfileId>()
+    .primaryKey()
+    .references(() => profiles.id, { onDelete: "cascade" }),
+  sealed: text().notNull(),
+  fetchedAt: int({ mode: "timestamp" }).notNull(),
+});
+
+export const schedules = sqliteTable(
+  "schedules",
+  {
+    id: text()
+      .$type<ScheduleId>()
+      .primaryKey()
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- this is where the id is minted.
+      .$defaultFn(() => crypto.randomUUID() as ScheduleId),
+    profileId: text()
+      .$type<ProfileId>()
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    termCode: text().notNull(),
+    name: text().notNull(),
+    /** Set while the schedule is shared by link; cleared to revoke the link. */
+    shareToken: text().unique(),
+    createdAt: int({ mode: "timestamp" }).notNull(),
+    updatedAt: int({ mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    index("schedules_by_profile_id_and_term_code").on(
+      table.profileId,
+      table.termCode
+    ),
+  ]
+);
+
+/**
+ * `sectionId` has no foreign key on purpose: an import deletes and reinserts
+ * sections, and a section Acadia cancels must stay visible in the schedule as
+ * cancelled rather than vanish. The code columns are what is shown then.
+ */
+export const scheduleSections = sqliteTable(
+  "schedule_sections",
+  {
+    scheduleId: text()
+      .$type<ScheduleId>()
+      .notNull()
+      .references(() => schedules.id, { onDelete: "cascade" }),
+    sectionId: text().$type<SectionId>().notNull(),
+    courseId: text().$type<CourseId>().notNull(),
+    courseCode: text().notNull(),
+    sectionCode: text().notNull(),
+    color: text().notNull(),
+    addedAt: int({ mode: "timestamp" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.scheduleId, table.sectionId] }),
+    index("schedule_sections_by_section_id").on(table.sectionId),
+  ]
+);
+
+export const seatWatches = sqliteTable(
+  "seat_watches",
+  {
+    profileId: text()
+      .$type<ProfileId>()
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    sectionId: text().$type<SectionId>().notNull(),
+    courseId: text().$type<CourseId>().notNull(),
+    termCode: text().notNull(),
+    label: text().notNull(),
+    createdAt: int({ mode: "timestamp" }).notNull(),
+    /** Seats at the last check. An alert fires when this goes from 0 to >0. */
+    lastAvailable: int(),
+    notifiedAt: int({ mode: "timestamp" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.profileId, table.sectionId] }),
+    index("seat_watches_by_section_id").on(table.sectionId),
+  ]
+);
+
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: text()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    profileId: text()
+      .$type<ProfileId>()
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    body: text().notNull(),
+    href: text().notNull(),
+    createdAt: int({ mode: "timestamp" }).notNull(),
+    readAt: int({ mode: "timestamp" }),
+  },
+  (table) => [
+    index("notifications_by_profile_id_and_created_at").on(
+      table.profileId,
+      table.createdAt
+    ),
+  ]
+);
+
+/** Courses a student intends to take in a future term, before sections exist. */
+export const plannedCourses = sqliteTable(
+  "planned_courses",
+  {
+    profileId: text()
+      .$type<ProfileId>()
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    courseCode: text().notNull(),
+    termKey: text().notNull(),
+    addedAt: int({ mode: "timestamp" }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.profileId, table.courseCode] })]
 );

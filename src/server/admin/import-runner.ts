@@ -37,16 +37,22 @@ export function getActiveRun() {
   };
 }
 
-export function areAcadiaCredentialsConfigured() {
-  const username = process.env.ACADIA_ADMIN_USERNAME;
-  const password = process.env.ACADIA_ADMIN_PASSWORD;
-
-  return (
-    typeof username === "string" &&
-    username.length > 0 &&
-    typeof password === "string" &&
-    password.length > 0
+/**
+ * Null when unset, or still an unresolved 1Password reference: signing in with
+ * the text `op://…` would count against the real account's failed attempts.
+ */
+function readServiceLogin() {
+  const username = process.env.ACADIA_ADMIN_USERNAME ?? "";
+  const password = process.env.ACADIA_ADMIN_PASSWORD ?? "";
+  const isUsable = [username, password].every(
+    (value) => value !== "" && !value.startsWith("op://")
   );
+
+  return isUsable ? { password, username } : null;
+}
+
+export function areAcadiaCredentialsConfigured() {
+  return readServiceLogin() !== null;
 }
 
 /**
@@ -84,17 +90,19 @@ export function listImportRuns(database: Database, limit: number) {
     .limit(limit);
 }
 
-async function createExtractor() {
-  const username = process.env.ACADIA_ADMIN_USERNAME;
-  const password = process.env.ACADIA_ADMIN_PASSWORD;
+export async function createServiceExtractor() {
+  const login = readServiceLogin();
 
-  if (!(username && password)) {
+  if (!login) {
     throw new Error(
       "ACADIA_ADMIN_USERNAME and ACADIA_ADMIN_PASSWORD must be set to run an import."
     );
   }
 
-  const cookiesResult = await authenticateAcadiaStudent(username, password);
+  const cookiesResult = await authenticateAcadiaStudent(
+    login.username,
+    login.password
+  );
 
   if (cookiesResult.isErr()) {
     throw new Error(
@@ -154,25 +162,25 @@ async function executeRun(database: Database, run: ActiveRun) {
     case "courses": {
       return await importCourses({
         database,
-        extractor: await createExtractor(),
+        extractor: await createServiceExtractor(),
       });
     }
     case "professors": {
       return await importProfessors({
         database,
-        extractor: await createExtractor(),
+        extractor: await createServiceExtractor(),
       });
     }
     case "sectionDetails": {
       return await importSectionDetails({
         database,
-        extractor: await createExtractor(),
+        extractor: await createServiceExtractor(),
         onProgress,
       });
     }
     case "rmpRatings": {
       // Rate My Professors is public, so this is the one import that needs no
-      // portal credentials — `createExtractor` is deliberately not called.
+      // portal credentials — `createServiceExtractor` is deliberately not called.
       const report = await importRmpRatings({
         database,
         onProgress,
@@ -254,10 +262,8 @@ export function startImportRun(
 
   activeRun = run;
 
-  // Deliberately not awaited: the run has to outlive the request that started
-  // it. `finishRun` swallows and persists its own failures, so this never
-  // rejects.
-  void finishRun(database, run);
-
-  return { runId: run.id };
+  // The run has to outlive the request that started it, so request handlers
+  // ignore `finished`; only the scheduler waits for it. `finishRun` swallows and
+  // persists its own failures, so this never rejects.
+  return { finished: finishRun(database, run), runId: run.id };
 }

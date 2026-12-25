@@ -11,6 +11,7 @@ export interface AcadiaNetworkFailure {
 }
 
 export interface AcadiaHttpFailure {
+  readonly authenticationRequired: boolean;
   readonly message: string;
   readonly redirectLocation?: string | null;
   readonly status: number;

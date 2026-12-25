@@ -1,0 +1,29 @@
+import { createFileRoute, Outlet } from "@tanstack/react-router";
+
+import { AppShell } from "@/components/shell/app-shell";
+import { accountQuery } from "@/features/account/api/account";
+import { SignInProvider } from "@/features/account/components/sign-in-dialog";
+import { filterOptionsQuery } from "@/features/catalog/api/catalog";
+import { schedulesQuery } from "@/features/schedule/api/schedules";
+import { AddSectionProvider } from "@/features/schedule/components/add-section-provider";
+
+const AppLayout = () => (
+  <SignInProvider>
+    <AddSectionProvider>
+      <AppShell>
+        <Outlet />
+      </AppShell>
+    </AddSectionProvider>
+  </SignInProvider>
+);
+
+export const Route = createFileRoute("/_app")({
+  component: AppLayout,
+  loader: async ({ context: { queryClient } }) => {
+    await Promise.all([
+      queryClient.ensureQueryData(accountQuery()),
+      queryClient.ensureQueryData(filterOptionsQuery()),
+      queryClient.ensureQueryData(schedulesQuery()),
+    ]);
+  },
+});

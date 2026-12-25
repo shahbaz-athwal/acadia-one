@@ -85,6 +85,15 @@ function createTestDatabase() {
       days text NOT NULL,
       isOnline integer NOT NULL
     );
+    CREATE TABLE section_seats (
+      sectionId text PRIMARY KEY,
+      courseId text NOT NULL,
+      available integer,
+      capacity integer,
+      enrolled integer,
+      waitlisted integer,
+      checkedAt integer NOT NULL
+    );
     CREATE TABLE section_professors (
       sectionId text NOT NULL,
       professorId text NOT NULL,
@@ -438,6 +447,47 @@ test("leaves the archive state of an existing term alone", async () => {
     expect(storedTerm?.name).toBe("Winter 2027");
     expect(storedTerm?.endDate).toEqual(new Date("2027-04-20T00:00:00.000Z"));
     expect(progress).toEqual([{ completed: 1, total: 1, unit: "courses" }]);
+  } finally {
+    sqlite.close();
+  }
+});
+
+test("keeps sections that have no scheduled meeting", async () => {
+  const { database, sqlite } = createTestDatabase();
+
+  try {
+    await database
+      .insert(departments)
+      .values({ facultyUrl: "", name: "Music", prefix: "MUSI" });
+    await database.insert(courses).values({
+      academicLevel: 1,
+      code: "MUSI-1000",
+      credits: 3,
+      departmentPrefix: "MUSI",
+      id: COURSE_ID,
+      isLab: false,
+      title: "Private Lessons",
+    });
+    await database
+      .insert(courseMatchingSections)
+      .values({ courseId: COURSE_ID, sectionIds: [SECTION_ONE_ID] });
+
+    const section = acadiaSections.at(0);
+
+    if (!section) {
+      throw new Error("Expected a section fixture.");
+    }
+
+    await importSectionDetails({
+      database,
+      extractor: {
+        getSectionDetails: () => okAsync([{ ...section, meetingTimes: [] }]),
+      },
+    });
+
+    expect(await database.select().from(sections)).toMatchObject([
+      { classStart: null, days: [], id: SECTION_ONE_ID, showTBD: true },
+    ]);
   } finally {
     sqlite.close();
   }

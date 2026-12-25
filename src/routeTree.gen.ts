@@ -9,10 +9,21 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminLoginRouteImport } from './routes/admin/login'
+import { Route as AppScheduleRouteImport } from './routes/_app/schedule'
+import { Route as AppDegreeRouteImport } from './routes/_app/degree'
+import { Route as AppCoursesIndexRouteImport } from './routes/_app/courses/index'
+import { Route as AppSTokenRouteImport } from './routes/_app/s/$token'
+import { Route as AppProfessorsIdRouteImport } from './routes/_app/professors/$id'
+import { Route as AppCoursesCodeRouteImport } from './routes/_app/courses/$code'
 
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -28,39 +39,125 @@ const AdminLoginRoute = AdminLoginRouteImport.update({
   path: '/admin/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppScheduleRoute = AppScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDegreeRoute = AppDegreeRouteImport.update({
+  id: '/degree',
+  path: '/degree',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCoursesIndexRoute = AppCoursesIndexRouteImport.update({
+  id: '/courses/',
+  path: '/courses/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSTokenRoute = AppSTokenRouteImport.update({
+  id: '/s/$token',
+  path: '/s/$token',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProfessorsIdRoute = AppProfessorsIdRouteImport.update({
+  id: '/professors/$id',
+  path: '/professors/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCoursesCodeRoute = AppCoursesCodeRouteImport.update({
+  id: '/courses/$code',
+  path: '/courses/$code',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/degree': typeof AppDegreeRoute
+  '/schedule': typeof AppScheduleRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/': typeof AdminIndexRoute
+  '/courses/$code': typeof AppCoursesCodeRoute
+  '/professors/$id': typeof AppProfessorsIdRoute
+  '/s/$token': typeof AppSTokenRoute
+  '/courses/': typeof AppCoursesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/degree': typeof AppDegreeRoute
+  '/schedule': typeof AppScheduleRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin': typeof AdminIndexRoute
+  '/courses/$code': typeof AppCoursesCodeRoute
+  '/professors/$id': typeof AppProfessorsIdRoute
+  '/s/$token': typeof AppSTokenRoute
+  '/courses': typeof AppCoursesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/_app/degree': typeof AppDegreeRoute
+  '/_app/schedule': typeof AppScheduleRoute
   '/admin/login': typeof AdminLoginRoute
   '/admin/': typeof AdminIndexRoute
+  '/_app/courses/$code': typeof AppCoursesCodeRoute
+  '/_app/professors/$id': typeof AppProfessorsIdRoute
+  '/_app/s/$token': typeof AppSTokenRoute
+  '/_app/courses/': typeof AppCoursesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/admin/login' | '/admin/'
+  fullPaths:
+    | '/'
+    | '/degree'
+    | '/schedule'
+    | '/admin/login'
+    | '/admin/'
+    | '/courses/$code'
+    | '/professors/$id'
+    | '/s/$token'
+    | '/courses/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin/login' | '/admin'
-  id: '__root__' | '/' | '/admin/login' | '/admin/'
+  to:
+    | '/'
+    | '/degree'
+    | '/schedule'
+    | '/admin/login'
+    | '/admin'
+    | '/courses/$code'
+    | '/professors/$id'
+    | '/s/$token'
+    | '/courses'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/_app/degree'
+    | '/_app/schedule'
+    | '/admin/login'
+    | '/admin/'
+    | '/_app/courses/$code'
+    | '/_app/professors/$id'
+    | '/_app/s/$token'
+    | '/_app/courses/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   AdminLoginRoute: typeof AdminLoginRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -82,11 +179,74 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/schedule': {
+      id: '/_app/schedule'
+      path: '/schedule'
+      fullPath: '/schedule'
+      preLoaderRoute: typeof AppScheduleRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/degree': {
+      id: '/_app/degree'
+      path: '/degree'
+      fullPath: '/degree'
+      preLoaderRoute: typeof AppDegreeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/courses/': {
+      id: '/_app/courses/'
+      path: '/courses'
+      fullPath: '/courses/'
+      preLoaderRoute: typeof AppCoursesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/s/$token': {
+      id: '/_app/s/$token'
+      path: '/s/$token'
+      fullPath: '/s/$token'
+      preLoaderRoute: typeof AppSTokenRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/professors/$id': {
+      id: '/_app/professors/$id'
+      path: '/professors/$id'
+      fullPath: '/professors/$id'
+      preLoaderRoute: typeof AppProfessorsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/courses/$code': {
+      id: '/_app/courses/$code'
+      path: '/courses/$code'
+      fullPath: '/courses/$code'
+      preLoaderRoute: typeof AppCoursesCodeRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
+interface AppRouteChildren {
+  AppDegreeRoute: typeof AppDegreeRoute
+  AppScheduleRoute: typeof AppScheduleRoute
+  AppCoursesCodeRoute: typeof AppCoursesCodeRoute
+  AppProfessorsIdRoute: typeof AppProfessorsIdRoute
+  AppSTokenRoute: typeof AppSTokenRoute
+  AppCoursesIndexRoute: typeof AppCoursesIndexRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppDegreeRoute: AppDegreeRoute,
+  AppScheduleRoute: AppScheduleRoute,
+  AppCoursesCodeRoute: AppCoursesCodeRoute,
+  AppProfessorsIdRoute: AppProfessorsIdRoute,
+  AppSTokenRoute: AppSTokenRoute,
+  AppCoursesIndexRoute: AppCoursesIndexRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   AdminLoginRoute: AdminLoginRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

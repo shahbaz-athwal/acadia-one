@@ -8,7 +8,7 @@ import type { AcadiaEndpoint } from "./fetch-client";
 const TestEndpoint = {
   createBody: () => null,
   operation: "test.endpoint",
-  path: "/test",
+  path: "/student/Student/Courses/Sections",
   responseSchema: z.object({ ok: z.boolean() }),
 } satisfies AcadiaEndpoint<null, z.ZodObject<{ ok: z.ZodBoolean }>>;
 

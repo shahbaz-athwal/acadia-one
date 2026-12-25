@@ -12,6 +12,7 @@ import {
 import type { CourseId, SectionId } from "@/db/schema";
 import type { AcadiaSection } from "@/server/acadia/endpoints/section-details/schema";
 import type { AcadiaExtractor } from "@/server/acadia/extractor";
+import { saveSeats } from "@/server/seats/service";
 import type { ImportProgress } from "@/server/workflows/progress";
 
 interface SectionDetailsExtractor {
@@ -181,8 +182,20 @@ function persistCourseImport(
       });
     }
 
+    // Private lessons, theses and projects have no scheduled meeting. They are
+    // real, registrable sections, so they get one time-less row rather than
+    // being dropped.
     if (section.meetingTimes.length === 0) {
-      continue;
+      sectionRows.push({
+        courseId: section.courseId,
+        days: [],
+        id: section.id,
+        isOnline: false,
+        sectionCode: section.sectionCode,
+        sectionSearchName: section.sectionSearchName,
+        showTBD: true,
+        termCode: section.term.termCode,
+      });
     }
 
     for (const meeting of section.meetingTimes) {
@@ -272,6 +285,8 @@ function persistCourseImport(
         .values([...sectionProfessorRows.values()])
         .run();
     }
+
+    saveSeats(transaction, acadiaSections, importedAt);
 
     transaction
       .update(courseMatchingSections)
