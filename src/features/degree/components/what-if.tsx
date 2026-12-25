@@ -71,7 +71,7 @@ export const WhatIf = ({
 
   if (programs.data?.status !== "ok") {
     return programs.isPending ? (
-      <p className="flex items-center gap-2 text-muted-foreground text-sm">
+      <p className="text-muted-foreground flex items-center gap-2 text-sm">
         <Spinner /> Loading Acadia&apos;s programs…
       </p>
     ) : (
@@ -102,7 +102,7 @@ export const WhatIf = ({
   return (
     <div className="flex flex-col gap-6">
       <div className="max-w-md">
-        <p className="mb-2 text-muted-foreground text-sm">
+        <p className="text-muted-foreground mb-2 text-sm">
           See how your courses would count toward another program. This
           doesn&apos;t change your program.
         </p>
@@ -131,7 +131,7 @@ export const WhatIf = ({
         </Combobox>
       </div>
       {evaluation.isPending ? (
-        <p className="flex items-center gap-2 text-muted-foreground text-sm">
+        <p className="text-muted-foreground flex items-center gap-2 text-sm">
           <Spinner /> Checking your courses against it…
         </p>
       ) : null}

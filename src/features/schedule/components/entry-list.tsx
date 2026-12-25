@@ -61,7 +61,7 @@ export const EntryList = ({
                   </p>
                   <SeatCount section={section} />
                   {overlapping.has(sectionId) ? (
-                    <p className="mt-1 flex items-center gap-1 text-destructive-foreground">
+                    <p className="text-destructive-foreground mt-1 flex items-center gap-1">
                       <TriangleAlertIcon className="size-3.5" />
                       Overlaps another class
                     </p>

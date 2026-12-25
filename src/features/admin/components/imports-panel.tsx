@@ -250,7 +250,7 @@ export const ImportsPanel = () => {
                           run.status === "running" ? new Date() : run.finishedAt
                         )}
                       </TableCell>
-                      <TableCell className="max-w-80 whitespace-normal text-xs">
+                      <TableCell className="max-w-80 text-xs whitespace-normal">
                         {run.errorMessage ?? formatCounts(run.counts)}
                       </TableCell>
                     </TableRow>

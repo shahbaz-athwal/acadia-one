@@ -54,13 +54,13 @@ export const NotificationsMenu = () => {
       >
         <BellIcon />
         {unread > 0 ? (
-          <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand" />
+          <span className="bg-brand absolute top-1.5 right-1.5 size-2 rounded-full" />
         ) : null}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
         <PopoverTitle className="text-base">Seat alerts</PopoverTitle>
         {items.length === 0 ? (
-          <p className="mt-2 text-muted-foreground text-sm">
+          <p className="text-muted-foreground mt-2 text-sm">
             {data?.areSeatChecksOn === true
               ? "Tap the bell next to a full section and we'll tell you here when a seat opens."
               : "Seat alerts are off right now."}
@@ -71,7 +71,7 @@ export const NotificationsMenu = () => {
               <li key={item.id}>
                 {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- the text is inside. */}
                 <a
-                  className="flex gap-2 rounded-md p-2 text-sm hover:bg-accent"
+                  className="hover:bg-accent flex gap-2 rounded-md p-2 text-sm"
                   href={item.href}
                 >
                   <span
@@ -82,10 +82,10 @@ export const NotificationsMenu = () => {
                   />
                   <span>
                     <span className="block font-medium">{item.title}</span>
-                    <span className="block text-muted-foreground">
+                    <span className="text-muted-foreground block">
                       {item.body}
                     </span>
-                    <span className="block text-muted-foreground text-xs">
+                    <span className="text-muted-foreground block text-xs">
                       {formatDate(item.createdAt)}
                     </span>
                   </span>

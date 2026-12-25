@@ -82,10 +82,10 @@ export const AuditPanel = () => {
                       {entry.summary}
                       {(entry.before ?? entry.after) !== null && (
                         <details className="mt-1">
-                          <summary className="cursor-pointer text-muted-foreground text-xs">
+                          <summary className="text-muted-foreground cursor-pointer text-xs">
                             Before / after
                           </summary>
-                          <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-muted p-2 text-xs">
+                          <pre className="bg-muted mt-1 max-h-48 overflow-auto rounded-md p-2 text-xs">
                             {JSON.stringify(
                               { after: entry.after, before: entry.before },
                               null,

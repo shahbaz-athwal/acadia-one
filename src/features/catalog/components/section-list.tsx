@@ -48,7 +48,7 @@ export const SeatCount = ({ section }: { section: SectionView }) => {
   return (
     <span className="flex flex-col">
       {isFull(section) ? (
-        <span className="font-medium text-destructive-foreground">
+        <span className="text-destructive-foreground font-medium">
           Full
           {(seats.waitlisted ?? 0) > 0 ? `, ${seats.waitlisted} waiting` : ""}
         </span>
@@ -211,7 +211,7 @@ const SectionRow = ({
             </span>
           ) : null}
         </span>
-        <span className="min-w-0 text-muted-foreground">
+        <span className="text-muted-foreground min-w-0">
           {section.professors.length === 0
             ? "Instructor not set"
             : section.professors.map(({ id, name }, index) => (

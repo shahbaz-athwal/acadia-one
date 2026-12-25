@@ -94,7 +94,7 @@ function TruncatedTooltipText({
       <TooltipPopup
         align={tooltipAlign}
         className={cn(
-          "max-w-72 whitespace-normal leading-snug",
+          "max-w-72 leading-snug whitespace-normal",
           tooltipClassName
         )}
         side={tooltipSide}

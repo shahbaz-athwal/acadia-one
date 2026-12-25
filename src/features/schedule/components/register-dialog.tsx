@@ -162,7 +162,7 @@ export const RegisterDialog = ({
           )}
           {problem === null ? null : (
             <p
-              className="mt-4 text-destructive-foreground text-sm"
+              className="text-destructive-foreground mt-4 text-sm"
               role="alert"
             >
               {problem}

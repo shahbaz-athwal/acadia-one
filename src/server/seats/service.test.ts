@@ -37,30 +37,28 @@ const portalWith = (available: number) => async (courseId: CourseId) =>
     {
       getSectionDetails: (_courseId, ids) =>
         okAsync(
-          ids.map(
-            (id): AcadiaSection => ({
-              courseId,
-              courseName: "",
-              enrollment: {
-                available,
-                capacity: 30,
-                enrolled: 0,
-                waitlisted: 0,
-              },
-              id,
-              instructors: [],
-              location: "",
-              meetingTimes: [],
-              sectionCode: "",
-              sectionSearchName: "",
-              term: {
-                endDate: "",
-                name: "",
-                startDate: "",
-                termCode: "2027WI",
-              },
-            })
-          )
+          ids.map((id): AcadiaSection => ({
+            courseId,
+            courseName: "",
+            enrollment: {
+              available,
+              capacity: 30,
+              enrolled: 0,
+              waitlisted: 0,
+            },
+            id,
+            instructors: [],
+            location: "",
+            meetingTimes: [],
+            sectionCode: "",
+            sectionSearchName: "",
+            term: {
+              endDate: "",
+              name: "",
+              startDate: "",
+              termCode: "2027WI",
+            },
+          }))
         ),
     },
     courseId

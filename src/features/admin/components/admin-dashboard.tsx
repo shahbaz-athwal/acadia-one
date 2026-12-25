@@ -26,8 +26,8 @@ export const AdminDashboard = () => {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-8">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="font-semibold text-2xl">Database admin</h1>
-          <p className="mt-1 text-muted-foreground text-sm">
+          <h1 className="text-2xl font-semibold">Database admin</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
             Row counts, operational health, term archive triage, and imports.
           </p>
         </div>

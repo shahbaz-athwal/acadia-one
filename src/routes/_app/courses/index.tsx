@@ -80,7 +80,7 @@ const CourseCard = ({ course }: { course: CourseSummary }) => {
   return (
     <li className="py-5 first:pt-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="font-medium text-base">
+        <h2 className="text-base font-medium">
           <Link
             className="hover:underline"
             params={{ code: course.code }}
@@ -98,7 +98,7 @@ const CourseCard = ({ course }: { course: CourseSummary }) => {
         </span>
       </div>
       {course.sections.length === 0 ? (
-        <p className="mt-1 text-muted-foreground text-sm">
+        <p className="text-muted-foreground mt-1 text-sm">
           Not running in any current term
         </p>
       ) : (
@@ -108,7 +108,7 @@ const CourseCard = ({ course }: { course: CourseSummary }) => {
       )}
       {hidden > 0 ? (
         <Button
-          className="-ml-2 text-muted-foreground"
+          className="text-muted-foreground -ml-2"
           onClick={() => {
             setIsExpanded(true);
           }}

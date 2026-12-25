@@ -88,7 +88,7 @@ export const QuickSearch = () => {
     <>
       <Button
         aria-label="Search courses and instructors"
-        className="justify-start text-muted-foreground max-sm:size-9 max-sm:px-0 max-sm:justify-center sm:w-56 lg:w-72"
+        className="text-muted-foreground justify-start max-sm:size-9 max-sm:justify-center max-sm:px-0 sm:w-56 lg:w-72"
         onClick={() => {
           setIsOpen(true);
         }}
@@ -109,7 +109,7 @@ export const QuickSearch = () => {
             <CommandInput placeholder="Search courses and instructors" />
             <CommandPanel>
               {results.length === 0 ? (
-                <p className="px-4 py-8 text-center text-muted-foreground text-sm">
+                <p className="text-muted-foreground px-4 py-8 text-center text-sm">
                   {hint}
                 </p>
               ) : (
@@ -131,7 +131,7 @@ export const QuickSearch = () => {
                         <span className="shrink-0 font-medium">
                           {item.label}
                         </span>
-                        <span className="truncate text-muted-foreground">
+                        <span className="text-muted-foreground truncate">
                           {item.detail}
                         </span>
                       </span>

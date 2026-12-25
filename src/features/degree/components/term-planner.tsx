@@ -134,7 +134,7 @@ export const TermPlanner = ({ currentTerm }: { currentTerm: string }) => {
 
   return (
     <section>
-      <p className="max-w-prose text-muted-foreground text-sm">
+      <p className="text-muted-foreground max-w-prose text-sm">
         Sketch the terms Acadia hasn&apos;t published yet. This stays in Acadia
         One and doesn&apos;t change your Self-Service plan.
       </p>

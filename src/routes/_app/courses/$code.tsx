@@ -73,7 +73,7 @@ const CoursePage = () => {
         <p className="text-muted-foreground">
           {course.code} · {formatCredits(course.credits)}
         </p>
-        <h1 className="mt-1 text-balance font-semibold text-2xl tracking-tight sm:text-3xl">
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
           {course.title}
         </h1>
         <div className="mt-2 flex items-center gap-3">
@@ -93,7 +93,7 @@ const CoursePage = () => {
 
       {course.requisites.length > 0 ? (
         <section>
-          <h2 className="font-semibold text-lg">Requirements</h2>
+          <h2 className="text-lg font-semibold">Requirements</h2>
           <dl className="mt-2 flex flex-col gap-2 text-sm">
             {course.requisites.map((requisite) => (
               <div
@@ -113,7 +113,7 @@ const CoursePage = () => {
       ) : null}
 
       <section>
-        <h2 className="flex items-center gap-2 font-semibold text-lg">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
           Sections
           {live.data?.isLive === true ? (
             <Badge size="sm" variant="success">
@@ -122,14 +122,14 @@ const CoursePage = () => {
           ) : null}
         </h2>
         {terms.length === 0 ? (
-          <p className="mt-2 text-muted-foreground text-sm">
+          <p className="text-muted-foreground mt-2 text-sm">
             Not running in any current term.
           </p>
         ) : (
           <div className="mt-2 flex flex-col gap-6">
             {terms.map((group) => (
               <div key={group.term.code}>
-                <h3 className="font-medium text-muted-foreground text-sm">
+                <h3 className="text-muted-foreground text-sm font-medium">
                   {formatTerm(group.term.name)}
                 </h3>
                 <SectionList
@@ -144,7 +144,7 @@ const CoursePage = () => {
 
       {unlocks.length > 0 ? (
         <section>
-          <h2 className="font-semibold text-lg">What it leads to</h2>
+          <h2 className="text-lg font-semibold">What it leads to</h2>
           <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
             {unlocks.map((next) => (
               <li className="truncate" key={next.code}>
@@ -163,7 +163,7 @@ const CoursePage = () => {
       ) : null}
 
       <section>
-        <h2 className="mb-3 font-semibold text-lg">Student reviews</h2>
+        <h2 className="mb-3 text-lg font-semibold">Student reviews</h2>
         <ReviewList
           reviews={reviews.map((review) => ({
             ...review,

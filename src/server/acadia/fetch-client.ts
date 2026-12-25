@@ -168,22 +168,17 @@ export class AcadiaClient {
 
         return decodeJsonResponse(endpoint.operation, response);
       })
-      .andThen(
-        (body): Result<z.output<ResponseSchema>, AcadiaPortalError> =>
-          isInvalidSessionBody(body)
-            ? err(
-                acadiaFailure(endpoint.operation, {
-                  authenticationRequired: true,
-                  message: "Acadia authentication is required.",
-                  status: 200,
-                  type: "http_failure",
-                })
-              )
-            : validateResponse(
-                endpoint.operation,
-                endpoint.responseSchema,
-                body
-              )
+      .andThen((body): Result<z.output<ResponseSchema>, AcadiaPortalError> =>
+        isInvalidSessionBody(body)
+          ? err(
+              acadiaFailure(endpoint.operation, {
+                authenticationRequired: true,
+                message: "Acadia authentication is required.",
+                status: 200,
+                type: "http_failure",
+              })
+            )
+          : validateResponse(endpoint.operation, endpoint.responseSchema, body)
       );
   }
 }
