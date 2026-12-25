@@ -2,6 +2,7 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 
 import { Badge } from "@/components/ui/badge";
+import { accountQuery } from "@/features/account/api/account";
 import {
   courseQuery,
   filterOptionsQuery,
@@ -49,10 +50,11 @@ const CoursePage = () => {
   const { code } = route.useParams();
   const { data } = useSuspenseQuery(courseQuery(code));
   const { data: options } = useSuspenseQuery(filterOptionsQuery());
+  const { data: account } = useQuery(accountQuery());
   const { course, linkedCourses, reviews, unlocks } = data;
   const live = useQuery({
     ...liveSeatsQuery(course.code),
-    enabled: course.sections.length > 0,
+    enabled: account?.areSeatChecksOn === true && course.sections.length > 0,
   });
   const sections =
     live.data?.isLive === true ? live.data.sections : course.sections;

@@ -10,8 +10,14 @@
 
 declare namespace NodeJS {
   interface ProcessEnv {
+    /** Used when an admin starts an import. */
     readonly ACADIA_ADMIN_USERNAME: string;
     readonly ACADIA_ADMIN_PASSWORD: string;
+    /**
+     * `enabled` lets the server use that account by itself: live seat counts,
+     * seat alerts and the nightly import.
+     */
+    readonly ACADIA_AUTOMATIC_REQUESTS?: string;
     /** Shared secret that gates `/admin`. Unset disables the dashboard. */
     readonly ADMIN_PASSWORD?: string;
     /** SQLite connection string, e.g. `file:./local.db`. */

@@ -6,9 +6,11 @@ import { z } from "zod";
 import { getDatabase } from "@/db";
 import { SectionIdSchema } from "@/db/ids";
 import { notifications, seatWatches } from "@/db/schema";
+import { serverLogin } from "@/server/acadia/server-login";
 import { toggleSeatWatch } from "@/server/seats/service";
 import { isAppSecretConfigured } from "@/server/secrets";
 import {
+  deleteStudentData,
   forgetPortalSession,
   forgetRememberedLogin,
   hasRememberedLogin,
@@ -17,10 +19,11 @@ import {
 import {
   clearVisitorCookie,
   getVisitor,
+  getVisitorAddress,
   requireVisitor,
   writeVisitorCookie,
 } from "@/server/visitor/cookie";
-import { deleteProfile, endVisitorSession } from "@/server/visitor/profiles";
+import { endVisitorSession } from "@/server/visitor/profiles";
 
 const NOTIFICATION_LIMIT = 20;
 const POLL_MS = 60_000;
@@ -29,19 +32,24 @@ const fetchAccount = createServerFn({ method: "GET" }).handler(() => {
   const database = getDatabase();
   const visitor = getVisitor(database);
   const canSignIn = isAppSecretConfigured();
+  const areSeatChecksOn = serverLogin.status === "automatic";
 
   if (!visitor) {
     return {
+      areSeatChecksOn,
       canSignIn,
       displayName: null,
       isPasswordRemembered: false,
       isSignedIn: false,
       notifications: [],
+      studentRef: null,
       watchedSectionIds: [],
     };
   }
 
   return {
+    /** Off means seat counts are old and no alert can ever arrive. */
+    areSeatChecksOn,
     canSignIn,
     displayName: visitor.displayName,
     isPasswordRemembered: hasRememberedLogin(database, visitor),
@@ -60,6 +68,8 @@ const fetchAccount = createServerFn({ method: "GET" }).handler(() => {
       .orderBy(desc(notifications.createdAt))
       .limit(NOTIFICATION_LIMIT)
       .all(),
+    /** Lets a page notice that the student it was loaded for has gone. */
+    studentRef: visitor.isSignedIn ? visitor.profileId : null,
     watchedSectionIds: database
       .select({ id: seatWatches.sectionId })
       .from(seatWatches)
@@ -88,6 +98,7 @@ export const signInFn = createServerFn({ method: "POST" })
     const database = getDatabase();
     const { outcome, visitor } = await signInStudent(database, {
       ...data,
+      address: getVisitorAddress(),
       current: getVisitor(database),
     });
 
@@ -126,8 +137,7 @@ export const deleteMyDataFn = createServerFn({ method: "POST" }).handler(() => {
   const visitor = getVisitor(database);
 
   if (visitor) {
-    forgetPortalSession(visitor.tokenHash);
-    deleteProfile(database, visitor.profileId);
+    deleteStudentData(database, visitor.profileId);
   }
 
   clearVisitorCookie();
@@ -141,7 +151,8 @@ export const toggleSeatWatchFn = createServerFn({ method: "POST" })
     return toggleSeatWatch(
       database,
       requireVisitor(database).profileId,
-      data.sectionId
+      data.sectionId,
+      { canAlert: serverLogin.status === "automatic" }
     );
   });
 

@@ -3,8 +3,7 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import type { Database } from "@/db";
 import { importRuns } from "@/db/schema";
 import type { ImportRunKind, ImportRunTrigger } from "@/db/schema";
-import { authenticateAcadiaStudent } from "@/server/acadia/auth";
-import { AcadiaExtractor } from "@/server/acadia/extractor";
+import { serverLogin } from "@/server/acadia/server-login";
 import { recordAdminAction } from "@/server/admin/audit";
 import { importCourses } from "@/server/workflows/courses";
 import { importProfessors } from "@/server/workflows/professors";
@@ -16,6 +15,7 @@ interface ActiveRun {
   readonly id: string;
   readonly kind: ImportRunKind;
   progress: ImportProgress | null;
+  readonly trigger: ImportRunTrigger;
 }
 
 /**
@@ -35,24 +35,6 @@ export function getActiveRun() {
     kind: activeRun.kind,
     progress: activeRun.progress,
   };
-}
-
-/**
- * Null when unset, or still an unresolved 1Password reference: signing in with
- * the text `op://…` would count against the real account's failed attempts.
- */
-function readServiceLogin() {
-  const username = process.env.ACADIA_ADMIN_USERNAME ?? "";
-  const password = process.env.ACADIA_ADMIN_PASSWORD ?? "";
-  const isUsable = [username, password].every(
-    (value) => value !== "" && !value.startsWith("op://")
-  );
-
-  return isUsable ? { password, username } : null;
-}
-
-export function areAcadiaCredentialsConfigured() {
-  return readServiceLogin() !== null;
 }
 
 /**
@@ -90,28 +72,16 @@ export function listImportRuns(database: Database, limit: number) {
     .limit(limit);
 }
 
-export async function createServiceExtractor() {
-  const login = readServiceLogin();
-
-  if (!login) {
-    throw new Error(
-      "ACADIA_ADMIN_USERNAME and ACADIA_ADMIN_PASSWORD must be set to run an import."
-    );
-  }
-
-  const cookiesResult = await authenticateAcadiaStudent(
-    login.username,
-    login.password
+async function createExtractor({ trigger }: ActiveRun) {
+  const session = await serverLogin.openSession(
+    trigger === "schedule" ? "automatic" : "admin"
   );
 
-  if (cookiesResult.isErr()) {
-    throw new Error(
-      `Could not sign in to the Acadia portal: ${cookiesResult.error.message}`,
-      { cause: cookiesResult.error }
-    );
+  if (session.status !== "ready") {
+    throw new Error(session.message);
   }
 
-  return new AcadiaExtractor(cookiesResult.value);
+  return session.extractor;
 }
 
 /**
@@ -162,25 +132,25 @@ async function executeRun(database: Database, run: ActiveRun) {
     case "courses": {
       return await importCourses({
         database,
-        extractor: await createServiceExtractor(),
+        extractor: await createExtractor(run),
       });
     }
     case "professors": {
       return await importProfessors({
         database,
-        extractor: await createServiceExtractor(),
+        extractor: await createExtractor(run),
       });
     }
     case "sectionDetails": {
       return await importSectionDetails({
         database,
-        extractor: await createServiceExtractor(),
+        extractor: await createExtractor(run),
         onProgress,
       });
     }
     case "rmpRatings": {
       // Rate My Professors is public, so this is the one import that needs no
-      // portal credentials — `createServiceExtractor` is deliberately not called.
+      // portal credentials — `createExtractor` is deliberately not called.
       const report = await importRmpRatings({
         database,
         onProgress,
@@ -258,7 +228,7 @@ export function startImportRun(
     throw new Error("Could not record the import run.");
   }
 
-  const run: ActiveRun = { id: inserted.id, kind, progress: null };
+  const run: ActiveRun = { id: inserted.id, kind, progress: null, trigger };
 
   activeRun = run;
 

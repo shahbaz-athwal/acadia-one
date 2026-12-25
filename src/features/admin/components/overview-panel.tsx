@@ -30,6 +30,13 @@ import { adminQueryKeys } from "@/features/admin/components/query-keys";
 
 const SKELETON_CARDS = ["a", "b", "c", "d", "e", "f"];
 
+const AUTOMATIC_LABELS = {
+  automatic: "On",
+  manual_only: "Off",
+  not_configured: "Off, no login",
+  rejected: "Stopped, login rejected",
+} as const;
+
 interface HealthRow {
   readonly hint: string;
   readonly label: string;
@@ -62,9 +69,14 @@ export const OverviewPanel = () => {
     );
   }
 
-  const { acadiaCredentialsConfigured, health, tableCounts } =
-    overviewQuery.data;
+  const { health, serverLogin, tableCounts } = overviewQuery.data;
   const healthRows: HealthRow[] = [
+    {
+      hint: "Whether the server may use its Acadia login by itself, for live seat counts, seat alerts and the nightly import. Set ACADIA_AUTOMATIC_REQUESTS=enabled to allow it. Imports started here always work.",
+      label: "Automatic requests to Acadia",
+      tone: serverLogin.status === "rejected" ? "warning" : "default",
+      value: AUTOMATIC_LABELS[serverLogin.status],
+    },
     {
       hint: "course_matching_sections rows with no importedAt; the next section import will visit these.",
       label: "Pending section imports",
@@ -135,7 +147,21 @@ export const OverviewPanel = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      {!acadiaCredentialsConfigured && (
+      {serverLogin.rejectedAt !== null && (
+        <Alert variant="error">
+          <KeyRoundIcon />
+          <AlertTitle>Acadia rejected the server&apos;s login</AlertTitle>
+          <AlertDescription>
+            On {formatDateTime(serverLogin.rejectedAt)}. The server won&apos;t
+            try it again by itself, so it can&apos;t lock that account. If the
+            password changed, update ACADIA_ADMIN_PASSWORD and restart.
+            Otherwise start an import: if Acadia accepts the login, automatic
+            requests continue.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {serverLogin.status === "not_configured" && (
         <Alert variant="warning">
           <KeyRoundIcon />
           <AlertTitle>Portal credentials are not configured</AlertTitle>

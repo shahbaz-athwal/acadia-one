@@ -1,20 +1,27 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, min, sql } from "drizzle-orm";
 
 import type { Database } from "@/db";
 import {
   notifications,
+  profiles,
   seatWatches,
-  sections,
   sectionSeats,
 } from "@/db/schema";
 import type { CourseId, ProfileId, SectionId } from "@/db/schema";
-import { sectionLabel } from "@/features/schedule/rules";
+import type { SectionView } from "@/features/catalog/types";
+import { isFull, sectionLabel } from "@/features/schedule/rules";
+import { hasEnded } from "@/lib/format";
 import type { AcadiaSection } from "@/server/acadia/endpoints/section-details/schema";
+import type { AcadiaPortalError } from "@/server/acadia/errors";
 import type { AcadiaExtractor } from "@/server/acadia/extractor";
-import { getCatalog, invalidateCatalog } from "@/server/catalog/index-data";
+import { getCatalog, updateCatalogSeats } from "@/server/catalog/index-data";
 
-const FRESH_MS = 2 * 60 * 1000;
+export const FRESH_MS = 2 * 60 * 1000;
 const MAX_WATCHES = 20;
+/** Courses per round of alerts. The rest wait for the next round. */
+const MAX_COURSES_PER_ROUND = 20;
+/** Of those, places anybody can fill without an Acadia account. */
+const PLACES_FOR_ANYONE = 5;
 
 export type SeatExtractor = Pick<AcadiaExtractor, "getSectionDetails">;
 
@@ -34,49 +41,71 @@ export function saveSeats(
   }
 }
 
-/** False when the portal could not be read; stored counts are then unchanged. */
+function endedTerms(database: Database, now: Date) {
+  return getCatalog(database)
+    .terms.filter((term) => hasEnded(term, now))
+    .map(({ code }) => code);
+}
+
+/** Sections whose seats can still change. A finished term's never do. */
+function currentSections(
+  database: Database,
+  courseId: CourseId,
+  now: Date
+): SectionView[] {
+  const ended = new Set(endedTerms(database, now));
+
+  return (
+    getCatalog(database).coursesById.get(courseId)?.sections ?? []
+  ).filter(({ termCode }) => !ended.has(termCode));
+}
+
+/** Null when it worked; on a failure the stored counts are unchanged. */
 export async function refreshCourseSeats(
   database: Database,
   extractor: SeatExtractor,
   courseId: CourseId,
   now: Date = new Date()
-): Promise<boolean> {
-  const rows = database
-    .selectDistinct({ id: sections.id })
-    .from(sections)
-    .where(eq(sections.courseId, courseId))
-    .all();
+): Promise<AcadiaPortalError | null> {
+  const ids = currentSections(database, courseId, now).map(({ id }) => id);
 
-  if (rows.length === 0) {
-    return true;
+  if (ids.length === 0) {
+    return null;
   }
 
-  const result = await extractor.getSectionDetails(
-    courseId,
-    rows.map(({ id }) => id)
-  );
+  const result = await extractor.getSectionDetails(courseId, ids);
 
   if (result.isErr()) {
-    return false;
+    return result.error;
   }
 
-  database.transaction((tx) => {
-    saveSeats(tx, result.value, now);
-  });
-  invalidateCatalog(database);
+  const received = result.value.filter(({ id }) => ids.includes(id));
 
-  return true;
+  database.transaction((tx) => {
+    saveSeats(tx, received, now);
+  });
+  updateCatalogSeats(database, received, now);
+
+  return null;
+}
+
+/** False when there is nothing left to count, so nothing is ever asked for. */
+export function hasCurrentSections(
+  database: Database,
+  courseId: CourseId,
+  now: Date = new Date()
+) {
+  return currentSections(database, courseId, now).length > 0;
 }
 
 export function areSeatsFresh(
   database: Database,
   courseId: CourseId,
-  now: number = Date.now()
+  now: Date = new Date()
 ) {
-  const course = getCatalog(database).coursesById.get(courseId);
-
-  return (course?.sections ?? []).every(
-    ({ seats }) => seats !== null && now - seats.checkedAt.getTime() < FRESH_MS
+  return currentSections(database, courseId, now).every(
+    ({ seats }) =>
+      seats !== null && now.getTime() - seats.checkedAt.getTime() < FRESH_MS
   );
 }
 
@@ -85,8 +114,17 @@ export function toggleSeatWatch(
   database: Database,
   profileId: ProfileId,
   sectionId: SectionId,
-  now: Date = new Date()
-): "watching" | "not_watching" | "limit_reached" | "section_not_found" {
+  {
+    canAlert = true,
+    now = new Date(),
+  }: { readonly canAlert?: boolean; readonly now?: Date } = {}
+):
+  | "watching"
+  | "not_watching"
+  | "alerts_off"
+  | "has_seats"
+  | "limit_reached"
+  | "section_not_found" {
   const mine = eq(seatWatches.profileId, profileId);
   const watches = database.select().from(seatWatches).where(mine).all();
 
@@ -99,10 +137,18 @@ export function toggleSeatWatch(
     return "not_watching";
   }
 
+  if (!canAlert) {
+    return "alerts_off";
+  }
+
   const section = getCatalog(database).sectionsById.get(sectionId);
 
-  if (!section) {
+  if (!section || endedTerms(database, now).includes(section.termCode)) {
     return "section_not_found";
+  }
+
+  if (!isFull(section)) {
+    return "has_seats";
   }
 
   if (watches.length >= MAX_WATCHES) {
@@ -196,22 +242,59 @@ export function notifyOpenedSeats(
   return sent;
 }
 
-export async function checkWatchedSeats(
-  database: Database,
-  extractor: SeatExtractor
-) {
-  const watched = database
-    .selectDistinct({ courseId: seatWatches.courseId })
+/** Watched courses, the ones waiting longest first. */
+function watchedCourses(database: Database) {
+  const rows = database
+    .select({
+      checkedAt: min(sectionSeats.checkedAt),
+      courseId: seatWatches.courseId,
+      hasStudent: sql<number>`max(${profiles.studentKey} is not null)`.mapWith(
+        Boolean
+      ),
+    })
     .from(seatWatches)
+    .innerJoin(profiles, eq(profiles.id, seatWatches.profileId))
+    .leftJoin(sectionSeats, eq(sectionSeats.sectionId, seatWatches.sectionId))
+    .groupBy(seatWatches.courseId)
     .all();
 
-  for (const { courseId } of watched) {
+  return rows.toSorted(
+    (left, right) =>
+      (left.checkedAt?.getTime() ?? 0) - (right.checkedAt?.getTime() ?? 0)
+  );
+}
+
+/**
+ * One round. Anybody can start alerts without an account, and with a fresh
+ * allowance each time, so most places go to students who have signed in.
+ */
+export async function checkWatchedSeats(
+  database: Database,
+  check: (courseId: CourseId) => Promise<unknown>,
+  now: Date = new Date()
+) {
+  // Alerts for a finished term can never fire, and its page has no off button.
+  database
+    .delete(seatWatches)
+    .where(inArray(seatWatches.termCode, endedTerms(database, now)))
+    .run();
+
+  const watched = watchedCourses(database);
+  const forStudents = watched
+    .filter(({ hasStudent }) => hasStudent)
+    .slice(0, MAX_COURSES_PER_ROUND - PLACES_FOR_ANYONE);
+  const round = [
+    ...forStudents,
+    ...watched.filter((course) => !forStudents.includes(course)),
+  ].slice(0, MAX_COURSES_PER_ROUND);
+
+  for (const { courseId } of round) {
     // Sequential, so a popular evening never bursts traffic at the portal.
     // oxlint-disable-next-line no-await-in-loop
-    await refreshCourseSeats(database, extractor, courseId);
+    await check(courseId);
   }
 
-  return notifyOpenedSeats(database);
+  return notifyOpenedSeats(database, now);
 }
 
 export function listUnread(database: Database, profileId: ProfileId) {

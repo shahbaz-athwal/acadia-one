@@ -1,66 +1,62 @@
 import { getDatabase } from "@/db";
 import type { Database } from "@/db";
+import { serverLogin } from "@/server/acadia/server-login";
 import {
-  areAcadiaCredentialsConfigured,
+  getActiveRun,
+  listImportRuns,
   startImportRun,
 } from "@/server/admin/import-runner";
 import { invalidateCatalog } from "@/server/catalog/index-data";
-import { getServiceExtractor } from "@/server/seats/live";
-import { checkWatchedSeats } from "@/server/seats/service";
-import { purgeExpiredSessions } from "@/server/visitor/profiles";
+import { seatChecker } from "@/server/seats/live";
+import { purgeUnreachableData } from "@/server/visitor/profiles";
+
+import { nextNightlyImport } from "./nightly";
 
 const MINUTE_MS = 60 * 1000;
-const SEAT_CHECK_MS = 5 * MINUTE_MS;
-const REFRESH_HOUR = 4;
+const TICK_MS = 5 * MINUTE_MS;
+const CLEAN_UP_MS = 24 * 60 * MINUTE_MS;
+const RUNS_READ = 50;
 
-const halifaxTime = new Intl.DateTimeFormat("en-CA", {
-  day: "2-digit",
-  hour: "2-digit",
-  hourCycle: "h23",
-  month: "2-digit",
-  timeZone: "America/Halifax",
-  year: "numeric",
-});
+async function importIfDue(database: Database) {
+  if (getActiveRun()) {
+    return;
+  }
 
-function halifaxNow(now: Date) {
-  const parts = Object.fromEntries(
-    halifaxTime.formatToParts(now).map(({ type, value }) => [type, value])
-  );
+  let kind = nextNightlyImport(await listImportRuns(database, RUNS_READ));
 
-  return {
-    date: `${parts.year}-${parts.month}-${parts.day}`,
-    hour: Number(parts.hour),
-  };
-}
-
-async function refreshCatalog(database: Database) {
-  for (const kind of ["courses", "sectionDetails"] as const) {
+  while (kind) {
     // The section import reads what the course import wrote.
     // oxlint-disable-next-line no-await-in-loop
     await startImportRun(database, { kind, trigger: "schedule" }).finished;
+    invalidateCatalog(database);
+    // oxlint-disable-next-line no-await-in-loop
+    kind = nextNightlyImport(await listImportRuns(database, RUNS_READ));
   }
+}
 
-  invalidateCatalog(database);
+async function runSafely(job: () => Promise<unknown>) {
+  try {
+    await job();
+  } catch (error) {
+    console.error("A scheduled job failed.", error);
+  }
 }
 
 let isStarted = false;
 
-/** Off by default so a dev server never talks to the portal by itself. */
+/**
+ * Cleaning up our own database always runs. Everything that would sign in to
+ * Acadia waits for `ACADIA_AUTOMATIC_REQUESTS`; see `ServerLogin`.
+ */
 export function startScheduler() {
-  if (isStarted || process.env.SCHEDULED_JOBS !== "enabled") {
-    return;
-  }
-
-  if (!areAcadiaCredentialsConfigured()) {
-    console.error("Scheduled jobs are off: Acadia credentials are not set.");
-
+  if (isStarted) {
     return;
   }
 
   isStarted = true;
 
   const database = getDatabase();
-  let lastRefresh = "";
+  let cleanedAt = 0;
   let isBusy = false;
 
   const tick = async () => {
@@ -70,28 +66,26 @@ export function startScheduler() {
 
     isBusy = true;
 
-    try {
-      const { date, hour } = halifaxNow(new Date());
-
-      if (hour === REFRESH_HOUR && lastRefresh !== date) {
-        lastRefresh = date;
-        purgeExpiredSessions(database);
-        await refreshCatalog(database);
+    if (Date.now() - cleanedAt >= CLEAN_UP_MS) {
+      try {
+        purgeUnreachableData(database);
+        cleanedAt = Date.now();
+      } catch (error) {
+        console.error("Cleaning up old data failed.", error);
       }
-
-      const extractor = await getServiceExtractor();
-
-      if (extractor) {
-        await checkWatchedSeats(database, extractor);
-      }
-    } catch (error) {
-      console.error("A scheduled job failed.", error);
-    } finally {
-      isBusy = false;
     }
+
+    if (serverLogin.status === "automatic") {
+      await runSafely(async () => {
+        await importIfDue(database);
+      });
+      await runSafely(async () => await seatChecker.checkWatched(database));
+    }
+
+    isBusy = false;
   };
 
   setInterval(() => {
     void tick();
-  }, SEAT_CHECK_MS);
+  }, TICK_MS);
 }

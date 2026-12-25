@@ -61,8 +61,9 @@ export const NotificationsMenu = () => {
         <PopoverTitle className="text-base">Seat alerts</PopoverTitle>
         {items.length === 0 ? (
           <p className="mt-2 text-muted-foreground text-sm">
-            Tap the bell next to a full section and we&apos;ll tell you here
-            when a seat opens.
+            {data?.areSeatChecksOn === true
+              ? "Tap the bell next to a full section and we'll tell you here when a seat opens."
+              : "Seat alerts are off right now."}
           </p>
         ) : (
           <ul className="-mx-2 mt-2 flex max-h-80 flex-col overflow-y-auto">

@@ -1,8 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { getDatabase } from "@/db";
+import { serverLogin } from "@/server/acadia/server-login";
 import {
-  areAcadiaCredentialsConfigured,
   failInterruptedRuns,
   getActiveRun,
 } from "@/server/admin/import-runner";
@@ -17,9 +17,12 @@ export const getAdminOverview = createServerFn({ method: "GET" })
     failInterruptedRuns(database);
 
     return {
-      acadiaCredentialsConfigured: areAcadiaCredentialsConfigured(),
       activeRun: getActiveRun(),
       health: await getHealthSignals(database),
+      serverLogin: {
+        rejectedAt: serverLogin.rejectedAt,
+        status: serverLogin.status,
+      },
       tableCounts: await getTableCounts(database),
     };
   });

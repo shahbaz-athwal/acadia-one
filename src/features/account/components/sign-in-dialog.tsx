@@ -18,7 +18,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toastManager } from "@/components/ui/toast";
-import { signInFn } from "@/features/account/api/account";
+import { accountQuery, signInFn } from "@/features/account/api/account";
 import { describeSignInFailure } from "@/features/account/types";
 import type { SignInReason } from "@/features/account/types";
 
@@ -73,6 +73,7 @@ export const SignInProvider = ({ children }: { children: ReactNode }) => {
 
       setIsOpen(false);
       setPassword("");
+      setUsername("");
       await queryClient.invalidateQueries();
 
       if (outcome.recordFailed) {
@@ -104,6 +105,13 @@ export const SignInProvider = ({ children }: { children: ReactNode }) => {
           setReason(nextReason);
           setResume(() => onDone ?? null);
           setIsOpen(true);
+
+          if (nextReason === "signed_out") {
+            // Perhaps signed out elsewhere. Then AccountGuard clears the page.
+            void queryClient.invalidateQueries({
+              queryKey: accountQuery().queryKey,
+            });
+          }
         },
       }}
     >
@@ -113,7 +121,9 @@ export const SignInProvider = ({ children }: { children: ReactNode }) => {
           setIsOpen(open);
 
           if (!open) {
+            // Somebody else may be the next to open this.
             setPassword("");
+            setUsername("");
           }
         }}
         open={isOpen}

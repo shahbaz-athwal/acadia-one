@@ -1,91 +1,211 @@
 import type { Database } from "@/db";
 import type { CourseId } from "@/db/schema";
+import type { AcadiaPortalError } from "@/server/acadia/errors";
 import type { AcadiaExtractor } from "@/server/acadia/extractor";
+import { isSessionExpired } from "@/server/acadia/fetch-client";
+import { serverLogin } from "@/server/acadia/server-login";
+import type { ServerLogin } from "@/server/acadia/server-login";
+import { KeyedQueue } from "@/server/keyed-queue";
+
 import {
-  areAcadiaCredentialsConfigured,
-  createServiceExtractor,
-} from "@/server/admin/import-runner";
+  areSeatsFresh,
+  checkWatchedSeats,
+  FRESH_MS,
+  hasCurrentSections,
+  refreshCourseSeats,
+} from "./service";
 
-import { areSeatsFresh, refreshCourseSeats } from "./service";
-
-const SESSION_MS = 10 * 60 * 1000;
-/** After a failed sign-in, wait rather than hammer the service account. */
-const COOLDOWN_MS = 15 * 60 * 1000;
-
-let session: { extractor: AcadiaExtractor; expiresAt: number } | undefined;
-let opening: Promise<AcadiaExtractor | null> | undefined;
-let coolDownUntil = 0;
-
-async function open(): Promise<AcadiaExtractor | null> {
-  try {
-    const extractor = await createServiceExtractor();
-
-    session = { expiresAt: Date.now() + SESSION_MS, extractor };
-
-    return extractor;
-  } catch (error) {
-    coolDownUntil = Date.now() + COOLDOWN_MS;
-    console.error("Seat counts are paused: could not sign in.", error);
-
-    return null;
-  } finally {
-    opening = undefined;
-  }
-}
-
-/** The shared read-only session for public data. Null when unavailable. */
-export async function getServiceExtractor() {
-  if (session && session.expiresAt > Date.now()) {
-    return session.extractor;
-  }
-
-  if (!areAcadiaCredentialsConfigured() || Date.now() < coolDownUntil) {
-    return null;
-  }
-
-  opening ??= open();
-
-  return await opening;
-}
-
-const inFlight = new Map<CourseId, Promise<boolean>>();
+const MINUTE_MS = 60 * 1000;
+const SESSION_MS = 10 * MINUTE_MS;
 
 /**
- * Refreshes one course when somebody opens it. Everyone looking at the same
- * course within two minutes shares a single portal request.
+ * The most the server's own account may send for seat counts, however many
+ * people are looking: 50 at once, then 10 a minute. Sign-ins count too.
  */
-export async function ensureFreshSeats(database: Database, courseId: CourseId) {
-  if (areSeatsFresh(database, courseId)) {
-    return true;
+const BUDGET = 50;
+const BUDGET_PER_MINUTE = 10;
+/** Kept back for seat alerts, so busy course pages cannot starve them. */
+const RESERVED_FOR_ALERTS = 20;
+const MAX_WAITING = 10;
+
+const PAUSE_MS = MINUTE_MS;
+const LONG_PAUSE_MS = 15 * MINUTE_MS;
+const HTTP_TOO_MANY = 429;
+const HTTP_UNAVAILABLE = 503;
+
+/** The portal as a whole is in trouble, rather than this one course. */
+function isPortalStruggling(error: AcadiaPortalError) {
+  return (
+    error.type === "network_failure" ||
+    (error.type === "http_failure" &&
+      [HTTP_TOO_MANY, HTTP_UNAVAILABLE].includes(error.status))
+  );
+}
+
+/**
+ * Reads live seat counts with the server's own login, one request at a time.
+ * Every refusal here is quiet: the caller goes on with the stored counts.
+ */
+export class SeatChecker {
+  private readonly login: Pick<ServerLogin, "openSession" | "status">;
+  private budget = BUDGET;
+  private budgetAt = Date.now();
+  /** Also remembers failures, so one bad course is not asked for in a loop. */
+  private readonly checked = new Map<
+    CourseId,
+    { readonly at: number; readonly isFresh: boolean }
+  >();
+  private readonly inFlight = new Map<CourseId, Promise<boolean>>();
+  private pausedUntil = 0;
+  private readonly queue = new KeyedQueue();
+  private session: { extractor: AcadiaExtractor; expiresAt: number } | null =
+    null;
+
+  constructor(
+    login: Pick<ServerLogin, "openSession" | "status"> = serverLogin
+  ) {
+    this.login = login;
   }
 
-  const pending = inFlight.get(courseId);
-
-  if (pending) {
-    return await pending;
-  }
-
-  const refresh = (async () => {
-    const extractor = await getServiceExtractor();
-
-    if (!extractor) {
+  /** Whether the stored counts of this course are fresh afterwards. */
+  async check(
+    database: Database,
+    courseId: CourseId,
+    purpose: "alerts" | "visitor" = "visitor"
+  ): Promise<boolean> {
+    if (
+      this.login.status !== "automatic" ||
+      !hasCurrentSections(database, courseId)
+    ) {
       return false;
     }
 
-    const refreshed = await refreshCourseSeats(database, extractor, courseId);
+    const last = this.checked.get(courseId);
 
-    if (!refreshed) {
-      session = undefined;
+    if (last && Date.now() - last.at < FRESH_MS) {
+      return last.isFresh;
     }
 
-    return refreshed;
-  })();
+    if (areSeatsFresh(database, courseId)) {
+      return true;
+    }
 
-  inFlight.set(courseId, refresh);
+    const pending = this.inFlight.get(courseId);
 
-  try {
-    return await refresh;
-  } finally {
-    inFlight.delete(courseId);
+    if (pending) {
+      return await pending;
+    }
+
+    if (this.queue.length("portal") >= MAX_WAITING) {
+      return false;
+    }
+
+    const reserve = purpose === "alerts" ? 0 : RESERVED_FOR_ALERTS;
+    const refresh = this.queue.run(
+      "portal",
+      async () => await this.refresh(database, courseId, reserve)
+    );
+
+    this.inFlight.set(courseId, refresh);
+
+    try {
+      return await refresh;
+    } finally {
+      this.inFlight.delete(courseId);
+    }
+  }
+
+  /** One round of seat alerts. */
+  async checkWatched(database: Database) {
+    return await checkWatchedSeats(
+      database,
+      async (courseId) => await this.check(database, courseId, "alerts")
+    );
+  }
+
+  private async refresh(
+    database: Database,
+    courseId: CourseId,
+    reserve: number
+  ) {
+    for (const isLastTry of [false, true]) {
+      // oxlint-disable-next-line no-await-in-loop -- the second depends on the first.
+      const extractor = await this.open(reserve);
+
+      if (!(extractor && this.spend(reserve))) {
+        return false;
+      }
+
+      // oxlint-disable-next-line no-await-in-loop
+      const error = await refreshCourseSeats(database, extractor, courseId);
+
+      if (!(error && isSessionExpired(error))) {
+        this.checked.set(courseId, { at: Date.now(), isFresh: !error });
+
+        if (error && isPortalStruggling(error)) {
+          this.pausedUntil = Date.now() + PAUSE_MS;
+        }
+
+        return !error;
+      }
+
+      this.session = null;
+
+      if (isLastTry) {
+        // A brand new session was refused too. Signing in again won't help.
+        this.pausedUntil = Date.now() + LONG_PAUSE_MS;
+      }
+    }
+
+    return false;
+  }
+
+  private async open(reserve: number): Promise<AcadiaExtractor | null> {
+    const now = Date.now();
+
+    if (now < this.pausedUntil || this.login.status !== "automatic") {
+      return null;
+    }
+
+    if (this.session && this.session.expiresAt > now) {
+      return this.session.extractor;
+    }
+
+    if (!this.spend(reserve)) {
+      return null;
+    }
+
+    const opened = await this.login.openSession("automatic");
+
+    if (opened.status !== "ready") {
+      return null;
+    }
+
+    this.session = {
+      expiresAt: Date.now() + SESSION_MS,
+      extractor: opened.extractor,
+    };
+
+    return opened.extractor;
+  }
+
+  private spend(reserve: number) {
+    const now = Date.now();
+
+    this.budget = Math.min(
+      BUDGET,
+      this.budget + ((now - this.budgetAt) / MINUTE_MS) * BUDGET_PER_MINUTE
+    );
+    this.budgetAt = now;
+
+    if (this.budget < reserve + 1) {
+      return false;
+    }
+
+    this.budget -= 1;
+
+    return true;
   }
 }
+
+export const seatChecker = new SeatChecker();

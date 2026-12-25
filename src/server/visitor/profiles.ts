@@ -1,4 +1,4 @@
-import { and, eq, gt, lt } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, lt, not, or, sql } from "drizzle-orm";
 
 import type { Database } from "@/db";
 import {
@@ -215,12 +215,53 @@ export function deleteProfile(database: Database, profileId: ProfileId) {
   database.delete(profiles).where(eq(profiles.id, profileId)).run();
 }
 
-export function purgeExpiredSessions(
+/**
+ * Removes what nobody can get back to: expired sessions, anonymous profiles
+ * whose cookie has expired, and anonymous profiles that hold nothing, which
+ * every visitor without cookies leaves behind. Students' profiles stay, because
+ * signing in again finds them.
+ */
+export function purgeUnreachableData(
   database: Database,
   now: Date = new Date()
 ) {
   database
     .delete(visitorSessions)
     .where(lt(visitorSessions.expiresAt, now))
+    .run();
+
+  const has = (
+    table:
+      | typeof notifications
+      | typeof plannedCourses
+      | typeof schedules
+      | typeof seatWatches
+      | typeof visitorSessions
+  ) =>
+    exists(
+      database
+        .select({ one: sql`1` })
+        .from(table)
+        .where(eq(table.profileId, profiles.id))
+    );
+
+  database
+    .delete(profiles)
+    .where(
+      and(
+        isNull(profiles.studentKey),
+        or(
+          not(has(visitorSessions)),
+          and(
+            // Someone may be about to add their first course.
+            lt(profiles.createdAt, new Date(now.getTime() - DAY_MS)),
+            not(has(schedules)),
+            not(has(seatWatches)),
+            not(has(plannedCourses)),
+            not(has(notifications))
+          )
+        )
+      )
+    )
     .run();
 }

@@ -1,4 +1,11 @@
-import { beforeEach, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 
 import { okAsync } from "neverthrow";
 
@@ -13,37 +20,64 @@ import {
   sectionId,
   seedCatalog,
 } from "../../../test/fixtures";
-import { checkWatchedSeats, listUnread, toggleSeatWatch } from "./service";
+import {
+  checkWatchedSeats,
+  listUnread,
+  refreshCourseSeats,
+  toggleSeatWatch,
+} from "./service";
 
 let database: Database;
 let profileId: ProfileId;
 
-const portalWith = (available: number) => ({
-  getSectionDetails: (courseId: CourseId, ids: AcadiaSection["id"][]) =>
-    okAsync(
-      ids.map(
-        (id): AcadiaSection => ({
-          courseId,
-          courseName: "",
-          enrollment: { available, capacity: 30, enrolled: 0, waitlisted: 0 },
-          id,
-          instructors: [],
-          location: "",
-          meetingTimes: [],
-          sectionCode: "",
-          sectionSearchName: "",
-          term: { endDate: "", name: "", startDate: "", termCode: "2027WI" },
-        })
-      )
-    ),
-});
+/** The seats every section has when the portal is asked. */
+const portalWith = (available: number) => async (courseId: CourseId) =>
+  await refreshCourseSeats(
+    database,
+    {
+      getSectionDetails: (_courseId, ids) =>
+        okAsync(
+          ids.map(
+            (id): AcadiaSection => ({
+              courseId,
+              courseName: "",
+              enrollment: {
+                available,
+                capacity: 30,
+                enrolled: 0,
+                waitlisted: 0,
+              },
+              id,
+              instructors: [],
+              location: "",
+              meetingTimes: [],
+              sectionCode: "",
+              sectionSearchName: "",
+              term: {
+                endDate: "",
+                name: "",
+                startDate: "",
+                termCode: "2027WI",
+              },
+            })
+          )
+        ),
+    },
+    courseId
+  );
 
 const alerts = () => listUnread(database, profileId).map(({ title }) => title);
 
 beforeEach(() => {
+  // During the fixture's Winter 2027 term.
+  setSystemTime(new Date("2027-02-01T12:00:00Z"));
   database = createDatabaseFixture();
   seedCatalog(database, [{ available: 0, course: "COMP-1113", id: "a1" }]);
   ({ profileId } = createAnonymousVisitor(database));
+});
+
+afterEach(() => {
+  setSystemTime();
 });
 
 test("alerts once when a full section opens, and again if it refills", async () => {
@@ -80,4 +114,18 @@ test("watching twice stops watching", async () => {
   );
   await checkWatchedSeats(database, portalWith(2));
   expect(alerts()).toEqual([]);
+});
+
+test("a finished term is never asked about again", async () => {
+  const check = mock(async () => {
+    await Promise.resolve();
+  });
+
+  toggleSeatWatch(database, profileId, sectionId("a1"));
+  await checkWatchedSeats(database, check);
+  expect(check).toHaveBeenCalledTimes(1);
+
+  setSystemTime(new Date("2027-06-01T12:00:00Z"));
+  await checkWatchedSeats(database, check);
+  expect(check).toHaveBeenCalledTimes(1);
 });

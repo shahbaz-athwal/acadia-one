@@ -78,7 +78,7 @@ export const ImportsPanel = () => {
 
   const activeRun = runsQuery.data?.activeRun ?? null;
   const credentialsMissing =
-    overviewQuery.data?.acadiaCredentialsConfigured === false;
+    overviewQuery.data?.serverLogin.status === "not_configured";
   const progress = activeRun?.progress ?? null;
 
   return (

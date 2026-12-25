@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { KeyRoundIcon, LogOutIcon, Trash2Icon, UserIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -27,6 +26,7 @@ import {
   forgetPasswordFn,
   signOutFn,
 } from "@/features/account/api/account";
+import { useLeaveAccount } from "@/features/account/components/account-guard";
 import { useSignIn } from "@/features/account/components/sign-in-dialog";
 
 const ACTIONS = {
@@ -37,7 +37,7 @@ const ACTIONS = {
 
 export const AccountMenu = () => {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const leaveAccount = useLeaveAccount();
   const { askToSignIn } = useSignIn();
   const [isDeleting, setIsDeleting] = useState(false);
   const { data } = useQuery(accountQuery());
@@ -53,14 +53,16 @@ export const AccountMenu = () => {
       });
     },
     onSuccess: async (_result, kind) => {
-      setIsDeleting(false);
-      toastManager.add({ title: ACTIONS[kind].done, type: "success" });
-
       if (kind !== "forget") {
-        await navigate({ to: "/courses" });
+        leaveAccount(ACTIONS[kind].done);
+
+        return;
       }
 
-      await queryClient.invalidateQueries();
+      toastManager.add({ title: ACTIONS[kind].done, type: "success" });
+      await queryClient.invalidateQueries({
+        queryKey: accountQuery().queryKey,
+      });
     },
   });
 

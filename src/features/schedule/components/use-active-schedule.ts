@@ -46,6 +46,17 @@ export function setActiveSchedule(termCode: string, scheduleId: string) {
   }
 }
 
+/** For the next person on this computer. */
+export function forgetActiveSchedules() {
+  snapshot = "{}";
+
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing could have been stored either.
+  }
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
 

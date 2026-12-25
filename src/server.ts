@@ -11,6 +11,17 @@ const handler = createStartHandler(defaultStreamHandler);
 
 export default {
   async fetch(request: Request) {
-    return await handler(request);
+    const response = await handler(request);
+    // Every page and every answer holds what this one visitor may see. Without
+    // this, Back can bring a signed-out student's grades up from the browser.
+    const headers = new Headers(response.headers);
+
+    headers.set("Cache-Control", "private, no-store");
+
+    return new Response(response.body, {
+      headers,
+      status: response.status,
+      statusText: response.statusText,
+    });
   },
 };

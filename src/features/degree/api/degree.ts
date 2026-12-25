@@ -1,11 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { getDatabase } from "@/db";
 import { plannedCourses } from "@/db/schema";
 import { getCatalog } from "@/server/catalog/index-data";
+import { planCourse, unplanCourse } from "@/server/student/planned-courses";
 import {
   fetchStudentRecord,
   readStudentRecord,
@@ -73,7 +74,7 @@ export const refreshDegreeFn = createServerFn({ method: "POST" }).handler(
     const visitor = getVisitor(database);
     const result = await withPortal(database, visitor, fetchStudentRecord);
 
-    if (result.status === "failed" || !visitor) {
+    if (result.status === "failed") {
       return { status: "portal_unreachable" } as const;
     }
 
@@ -81,7 +82,9 @@ export const refreshDegreeFn = createServerFn({ method: "POST" }).handler(
       return result;
     }
 
-    saveStudentRecord(database, visitor, result.value);
+    if (visitor) {
+      saveStudentRecord(database, visitor, result.value);
+    }
 
     return { status: "refreshed" } as const;
   }
@@ -131,33 +134,20 @@ export const setPlannedCourseFn = createServerFn({ method: "POST" })
   )
   .handler(({ data }) => {
     const database = getDatabase();
-    const { profileId } = requireVisitor(database);
+    const { courseCode, termKey } = data;
 
-    if (data.termKey === null) {
-      database
-        .delete(plannedCourses)
-        .where(
-          and(
-            eq(plannedCourses.profileId, profileId),
-            eq(plannedCourses.courseCode, data.courseCode)
-          )
-        )
-        .run();
-
-      return;
+    if (termKey !== null) {
+      return planCourse(database, requireVisitor(database).profileId, {
+        courseCode,
+        termKey,
+      });
     }
 
-    database
-      .insert(plannedCourses)
-      .values({
-        addedAt: new Date(),
-        courseCode: data.courseCode,
-        profileId,
-        termKey: data.termKey,
-      })
-      .onConflictDoUpdate({
-        set: { termKey: data.termKey },
-        target: [plannedCourses.profileId, plannedCourses.courseCode],
-      })
-      .run();
+    const visitor = getVisitor(database);
+
+    if (visitor) {
+      unplanCourse(database, visitor.profileId, courseCode);
+    }
+
+    return "saved";
   });

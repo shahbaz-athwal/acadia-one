@@ -13,25 +13,30 @@ import {
 } from "@/db/schema";
 import { getCatalog, professorRating } from "@/server/catalog/index-data";
 import { SCORE, scoreCourse, searchCourses } from "@/server/catalog/search";
-import { ensureFreshSeats } from "@/server/seats/live";
+import { seatChecker } from "@/server/seats/live";
 
 const REVIEW_LIMIT = 60;
 const QUICK_COURSES = 7;
 const QUICK_PROFESSORS = 4;
 const MINUTE_MS = 60_000;
 
+/** The page trims a link to these, so a long one still opens. */
+export const SEARCH_LIMITS = { items: 40, query: 120, value: 60 } as const;
+
+const Values = z.string().max(SEARCH_LIMITS.value);
+
 const FiltersSchema = z.object({
-  days: z.array(z.number()),
-  departments: z.array(z.string()),
+  days: z.array(z.number()).max(SEARCH_LIMITS.items),
+  departments: z.array(Values).max(SEARCH_LIMITS.items),
   endsBefore: z.number().nullable(),
-  levels: z.array(z.number()),
+  levels: z.array(z.number()).max(SEARCH_LIMITS.items),
   openOnly: z.boolean(),
   page: z.number(),
   professorId: ProfessorIdSchema.nullable(),
-  query: z.string().max(120),
+  query: z.string().max(SEARCH_LIMITS.query),
   sort: z.enum(["relevance", "rating"]),
   startsAfter: z.number().nullable(),
-  term: z.string().nullable(),
+  term: Values.nullable(),
 });
 
 export type CourseSearchInput = z.input<typeof FiltersSchema>;
@@ -140,7 +145,7 @@ const refreshSeats = createServerFn({ method: "GET" })
       return { isLive: false, sections: [] };
     }
 
-    const isLive = await ensureFreshSeats(database, course.id);
+    const isLive = await seatChecker.check(database, course.id);
 
     return {
       isLive,
